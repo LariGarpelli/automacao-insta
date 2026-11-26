@@ -596,10 +596,15 @@ const consultando = {};
 function modoRapido(contaId) {
   rapidoAte[contaId] = Date.now() + 3 * 60e3;
 }
+// Plano B DESLIGADO: consultar a caixa de entrada sem parar fez a Meta bloquear as contas
+// por excesso de chamadas (erro #80002). Para religar, crie a variável PLANO_B=1 no Ambiente.
+const PLANO_B_LIGADO = process.env.PLANO_B === "1";
+if (!PLANO_B_LIGADO) log("Plano B desligado: DMs e comentários só pelo webhook");
 setInterval(async () => {
+  if (!PLANO_B_LIGADO) return;
   for (const [id, c] of Object.entries(contas)) {
     if (!tokenDe(id) || recebeDmPorWebhook[id] || consultando[id]) continue;
-    const intervalo = Date.now() < (rapidoAte[id] || 0) ? 3e3 : 10e3;
+    const intervalo = Date.now() < (rapidoAte[id] || 0) ? 30e3 : 180e3; // se religar, bem mais devagar
     if (Date.now() - (ultimaConsulta[id] || 0) < intervalo) continue;
     ultimaConsulta[id] = Date.now();
     consultando[id] = true;
