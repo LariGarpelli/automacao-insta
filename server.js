@@ -38,6 +38,14 @@ for (const [id, c] of Object.entries(contas)) {
     contas[id] = { nome, automacoes: [{ id: "a1", nome: "Principal", ...resto }] };
   }
 }
+// Perfis removidos: saem das automações e do painel (os contatos antigos ficam guardados, só não aparecem)
+const REMOVIDAS = ["17841474167748137"]; // @ia.mentalidade
+if (REMOVIDAS.some((id) => contas[id])) {
+  for (const id of REMOVIDAS) delete contas[id];
+  try {
+    fs.writeFileSync(ARQ_AUTOMACOES, JSON.stringify(contas, null, 2));
+  } catch {}
+}
 function acharAutomacao(contaId, autoId) {
   const c = contas[contaId];
   if (!c) return null;
@@ -402,6 +410,7 @@ function csv() {
   const esc = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
   const linhas = [["perfil", "username", "nome", "origem", "comentou/mandou", "clicou botão", "clicou link", "etiquetas", "primeiro contato", "último contato"]];
   for (const ct of Object.values(contatos)) {
+    if (!contas[ct.conta]) continue;
     linhas.push([
       contas[ct.conta] ? "@" + contas[ct.conta].nome : ct.conta,
       ct.username ? "@" + ct.username : ct.id,
@@ -428,7 +437,7 @@ async function rotasPainel(req, res, url) {
   if (req.method === "GET" && url.pathname === "/painel/api/dados") {
     const tokens = {};
     for (const id of Object.keys(contas)) tokens[id] = !!tokenDe(id);
-    return json(res, 200, { contas, numeros: numeros(), contatos: Object.values(contatos), tokens });
+    return json(res, 200, { contas, numeros: numeros(), contatos: Object.values(contatos).filter((ct) => contas[ct.conta]), tokens });
   }
   // salvar / excluir uma automação, ou criar uma nova
   const m = url.pathname.match(/^\/painel\/api\/conta\/(\d+)\/(nova|automacao\/([\w-]+)(\/excluir)?)$/);

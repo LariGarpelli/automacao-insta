@@ -54,31 +54,4 @@ module.exports = {
     etiqueta: "INTERESSEBOX",
     respostaComentario: ["Te mandei no direct! ✨", "Corre no direct que te mandei 💌", "Acabei de te mandar no direct ✨"],
   },
-
-  // @ia.mentalidade — Mentor da Mente
-  "17841474167748137": {
-    nome: "ia.mentalidade",
-    ativo: true,
-    direto: false,
-    gatilhos: {
-      comentario: ["mente"],
-      story: ["mente"],
-      dm: ["mente"],
-    },
-    mensagem1: {
-      texto: "Oiee {nome} ✨\nVi que você quer conhecer o Mentor da Mente.\n\nPosso te contar como funciona?",
-      botao: "quero sim",
-    },
-    mensagem2: {
-      texto:
-        "O Mentor da Mente não é um curso. É um mentor dentro do ChatGPT que conversa com você todos os dias, com base nos ensinamentos de Joseph Murphy, Napoleon Hill e Joe Dispenza.\n\n" +
-        "É pra você que já consumiu muito conteúdo de desenvolvimento pessoal, mas sente falta de direção e constância pra aplicar no dia a dia.\n\n" +
-        "Você recebe acesso ao mentor + e-book com os principais ensinamentos dos três.\n\n" +
-        "Tudo isso por R$37 👇",
-      botao: "Quero meu mentor",
-      link: "https://www.mentordamente.com.br/ia/",
-    },
-    etiqueta: "INTERESSEMENTE",
-    respostaComentario: ["Te mandei no direct! ✨", "Corre no direct que te mandei 💌", "Acabei de te mandar no direct ✨"],
-  },
 };
