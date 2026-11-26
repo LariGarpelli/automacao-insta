@@ -46,8 +46,8 @@ module.exports = {
     mensagem2: {
       texto:
         "O Box Criativo é o curso com artes prontas, criativas e estratégicas pra você usar no seu feed, sem precisar criar do zero.\n\n" +
-        "Você vai receber:\n+60 templates editáveis no Canva\n+26 carrosséis prontos\nTutoriais rápidos\nE-book exclusivo com fontes, elementos e referências\n\n" +
-        "Tudo isso por R$47",
+        "Você vai receber:\n+100 templates com frases prontas\n+25 carrosséis pra adaptar\nTemplates dos posts virais (Pack de Trends)\n+100 comandos de IA pra transformar suas fotos\n7 tutoriais rápidos de Canva\nE-book com fontes, elementos e aplicativos\nPasta no Pinterest com referências de fotos criativas\n\n" +
+        "Tudo isso por R$67 ou 12x de R$6,93",
       botao: "Quero garantir!",
       link: "https://larissagarpelli.com/boxcriativo/",
     },
