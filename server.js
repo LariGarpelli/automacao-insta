@@ -365,7 +365,7 @@ async function apiMetricas(token, caminho) {
 const esperar = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
 async function insightsDoPost(token, mediaId) {
-  for (const m of ["reach,saved,shares,views", "reach,saved,shares"]) {
+  for (const m of ["reach,saved,shares,views,follows,profile_visits", "reach,saved,shares,views", "reach,saved,shares"]) {
     try {
       const r = await apiMetricas(token, `/${mediaId}/insights?metric=${m}`);
       const out = {};
@@ -398,6 +398,7 @@ async function atualizarMetricas(contaId) {
           legenda: String(p.caption || "").replace(/\s+/g, " ").slice(0, 300),
           curtidas: p.like_count || 0, comentarios: p.comments_count || 0,
           alcance: ins.reach || 0, visualizacoes: ins.views || 0, salvamentos: ins.saved || 0, compartilhamentos: ins.shares || 0,
+          seguidores: ins.follows || 0, visitas: ins.profile_visits || 0,
         });
       }
       const prox = r.paging && r.paging.cursors && r.paging.cursors.after;
@@ -425,8 +426,50 @@ async function atualizarMetricas(contaId) {
         await esperar(250);
       }
     }
+    // perfil: seguidores agora, histórico diário guardado aqui e números dos últimos 30 dias
+    const perfilConta = { ...(anterior.perfil || {}) };
+    const historico = { ...(anterior.historico || {}) };
+    try {
+      const p = await apiMetricas(token, `/${contaId}?fields=followers_count,follows_count,media_count`);
+      perfilConta.seguidores = p.followers_count || 0;
+      perfilConta.seguindo = p.follows_count || 0;
+      perfilConta.posts_total = p.media_count || 0;
+      historico[new Date().toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" })] = p.followers_count || 0;
+    } catch (e) {
+      log(`[${c.nome}] não consegui ler o total de seguidores: ${e.message.slice(0, 200)}`);
+    }
+    const agoraS = Math.floor(Date.now() / 1000);
+    const desde = agoraS - 29 * 86400;
+    const ultimos30 = {};
+    for (const met of ["profile_views", "profile_links_taps", "website_clicks", "accounts_engaged"]) {
+      try {
+        const r = await apiMetricas(token, `/${contaId}/insights?metric=${met}&period=day&metric_type=total_value&since=${desde}&until=${agoraS}`);
+        const it = (r.data || [])[0];
+        if (it && it.total_value) ultimos30[met] = it.total_value.value || 0;
+      } catch {}
+      await esperar(250);
+    }
+    try {
+      const r = await apiMetricas(token, `/${contaId}/insights?metric=follows_and_unfollows&period=day&metric_type=total_value&breakdown=follow_type&since=${desde}&until=${agoraS}`);
+      const res = (((r.data || [])[0] || {}).total_value || {}).breakdowns;
+      for (const x of (res && res[0] && res[0].results) || []) {
+        if (x.dimension_values[0] === "FOLLOWER") ultimos30.seguiram = x.value || 0;
+        if (x.dimension_values[0] === "NON_FOLLOWER") ultimos30.deixaram = x.value || 0;
+      }
+    } catch {}
+    await esperar(250);
+    const novosPorDia = [];
+    try {
+      const r = await apiMetricas(token, `/${contaId}/insights?metric=follower_count&period=day&since=${desde}&until=${agoraS}`);
+      for (const v of (((r.data || [])[0] || {}).values) || []) novosPorDia.push({ dia: String(v.end_time).slice(0, 10), novos: v.value || 0 });
+    } catch {}
+    perfilConta.ultimos30 = ultimos30;
+    perfilConta.novosPorDia = novosPorDia;
+
     metricas[contaId] = {
       atualizado_em: new Date().toISOString(),
+      perfil: perfilConta,
+      historico,
       posts,
       audiencia: audiencia.length ? audiencia : anterior.audiencia || [],
       erro: errosAud.length === 6 ? "Não consegui ler a audiência: " + errosAud[0] : "",

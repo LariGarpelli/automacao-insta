@@ -360,7 +360,7 @@ const NOMES_MES = ["janeiro","fevereiro","março","abril","maio","junho","julho"
 const nomeMes = (m) => NOMES_MES[+m.slice(5, 7) - 1] + " de " + m.slice(0, 4);
 const diaSP = (iso) => new Date(iso).toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" });
 const TIPOS = { CAROUSEL_ALBUM: "Carrossel", VIDEO: "Vídeo", IMAGE: "Foto" };
-const METR = [["posts","Posts publicados"],["alcance","Alcance"],["visualizacoes","Visualizações"],["curtidas","Curtidas"],["comentarios","Comentários"],["salvamentos","Salvamentos"],["compartilhamentos","Compartilhamentos"]];
+const METR = [["posts","Posts publicados"],["seguidores","Seguidores pelos posts"],["alcance","Alcance"],["visualizacoes","Visualizações"],["curtidas","Curtidas"],["comentarios","Comentários"],["salvamentos","Salvamentos"],["compartilhamentos","Compartilhamentos"]];
 
 async function carregarMetricas() {
   try {
@@ -435,26 +435,44 @@ function desenharMetricas() {
     return `<div class="cartao"><div class="l" style="margin-bottom:10px;font-weight:600">${rot}</div>${lista.map(([g, v]) => `<div class="mt-bar mt-par"><span>${esc(g)}</span><div><div class="barra"><i style="width:${((v["Seguidores"] || 0) / mx) * 100}%;background:#d9cdd2"></i></div><div class="barra"><i style="width:${((v["Quem interagiu"] || 0) / mx) * 100}%"></i></div></div><b style="font-size:12px;font-weight:500;color:var(--suave)">${pc(v["Seguidores"])} · <span style="color:var(--tinta)">${pc(v["Quem interagiu"])}</span></b></div>`).join("") || '<p class="dica">Sem dados de audiência ainda.</p>'}</div>`;
   };
 
+  const pf = c.perfil || {};
+  const u30 = pf.ultimos30 || {};
+  const novos = pf.novosPorDia || [];
+  const mxN = Math.max(1, ...novos.map((x) => x.novos));
+  const cliques = u30.profile_links_taps != null ? u30.profile_links_taps : u30.website_clicks;
+  const cartaoPf = (n, l, extra) => `<div class="cartao"><div class="n">${n}</div><div class="l">${l}</div><div class="v">${extra || ""}</div></div>`;
+  const blocoPerfil = pf.seguidores == null ? "" : `
+    <h3 class="mt-tit" style="margin-top:0">Perfil hoje</h3><p class="mt-sub">Números dos últimos 30 dias, para acompanhar se o perfil está crescendo e levando gente para o link.</p>
+    <div class="mt-kpis">
+      ${cartaoPf(nInt(pf.seguidores), "Seguidores", u30.seguiram != null ? `<span class="sobe">+${nInt(u30.seguiram)}</span> seguiram · <span class="desce">−${nInt(u30.deixaram || 0)}</span> saíram` : "")}
+      ${u30.profile_views != null ? cartaoPf(nInt(u30.profile_views), "Visitas ao perfil", "últimos 30 dias") : ""}
+      ${cliques != null ? cartaoPf(nInt(cliques), "Cliques no link da bio", "últimos 30 dias") : ""}
+      ${u30.accounts_engaged != null ? cartaoPf(nInt(u30.accounts_engaged), "Contas que interagiram", "últimos 30 dias") : ""}
+    </div>
+    ${novos.length ? `<div class="cartao"><div class="l" style="font-weight:600">Novos seguidores por dia <span class="dica">(últimos 30 dias)</span></div><div class="mt-ritmo" style="height:110px">${novos.map((x) => `<i class="sel" style="height:${Math.max(2, (x.novos / mxN) * 100)}%" title="${x.dia.slice(8, 10)}/${x.dia.slice(5, 7)} · ${nInt(x.novos)} novos"></i>`).join("")}</div></div>` : ""}`;
+
   const formatos = grupos(doMes, "tipoNome").map(([n, g]) => `<tr><td>${esc(n)}</td><td>${g.length}</td><td>${nInt(media(g, "alcance"))}</td><td>${nInt(media(g, "salvamentos"))}</td><td>${nInt(media(g, "compartilhamentos"))}</td><td>${nInt(media(g, "curtidas"))}</td></tr>`).join("");
 
   const todasCats = [...new Set(["Análise de Instagram", "Conexão", "Constância", "Ensino e prova", "Bastidor do desafio", ...Object.values(M.categorias)])].sort();
   const opcoes = (atual) => `<option value="">Sem categoria</option>` + todasCats.map((n) => `<option ${n === atual ? "selected" : ""}>${esc(n)}</option>`).join("") + `<option value="__nova">+ Nova categoria…</option>`;
-  const tabelaPosts = doMes.slice().sort((a, b) => b.data.localeCompare(a.data)).map((p) => `<tr><td>${p.dia.slice(8, 10)}/${p.dia.slice(5, 7)}</td><td style="max-width:280px;white-space:normal"><a href="${esc(p.link)}" target="_blank" rel="noopener">${esc(p.legenda.slice(0, 90) || "(sem legenda)")}</a></td><td>${esc(p.tipoNome)}</td><td>${nInt(p.alcance)}</td><td>${nInt(p.salvamentos)}</td><td>${nInt(p.compartilhamentos)}</td><td>${nInt(p.curtidas)}</td><td><select data-link="${esc(p.link)}">${opcoes(M.categorias[p.link] || "")}</select></td></tr>`).join("");
+  const tabelaPosts = doMes.slice().sort((a, b) => b.data.localeCompare(a.data)).map((p) => `<tr><td>${p.dia.slice(8, 10)}/${p.dia.slice(5, 7)}</td><td style="max-width:280px;white-space:normal"><a href="${esc(p.link)}" target="_blank" rel="noopener">${esc(p.legenda.slice(0, 90) || "(sem legenda)")}</a></td><td>${esc(p.tipoNome)}</td><td>${nInt(p.alcance)}</td><td>${nInt(p.salvamentos)}</td><td>${nInt(p.compartilhamentos)}</td><td>${nInt(p.curtidas)}</td><td>${nInt(p.seguidores)}</td><td><select data-link="${esc(p.link)}">${opcoes(M.categorias[p.link] || "")}</select></td></tr>`).join("");
 
   $("#mtCorpo").innerHTML = `
+    ${blocoPerfil}
+    <h3 class="mt-tit" style="margin-top:22px">${nomeMes(mt.mes).replace(/^./, (x) => x.toUpperCase())}</h3><p class="mt-sub">Soma dos posts publicados no mês, comparada com o mês anterior. "Seguidores pelos posts" é quanta gente começou a te seguir a partir dos posts do mês.</p>
     <div class="mt-kpis">${kpis}</div>
     <div class="cartao"><div class="l" style="font-weight:600">Alcance de cada post nos últimos 90 dias <span class="dica">(rosa = ${nomeMes(mt.mes)})</span></div><div class="mt-ritmo">${ritmo}</div><div class="mt-eixo">${eixo}</div></div>
     <h3 class="mt-tit">Desempenho por categoria</h3><p class="mt-sub">Média por post de cada categoria no mês. Você escolhe a categoria de cada post na lista lá embaixo.</p>
     <div class="grade">${blocoCat("alcance", "Alcance médio")}${blocoCat("salvamentos", "Salvamentos médios")}${blocoCat("compartilhamentos", "Compartilhamentos médios")}${blocoCat("curtidas", "Curtidas médias")}</div>
     <h3 class="mt-tit">Top 3 por métrica</h3><p class="mt-sub">Os posts que mais puxaram cada número no mês.</p>
-    <div class="grade">${top("alcance", "Mais alcance")}${top("salvamentos", "Mais salvamentos")}${top("compartilhamentos", "Mais compartilhamentos")}${top("curtidas", "Mais curtidas")}${top("comentarios", "Mais comentários")}${top("visualizacoes", "Mais visualizações")}</div>
+    <div class="grade">${top("alcance", "Mais alcance")}${top("salvamentos", "Mais salvamentos")}${top("compartilhamentos", "Mais compartilhamentos")}${top("curtidas", "Mais curtidas")}${top("seguidores", "Trouxeram mais seguidores")}${top("visitas", "Mais visitas ao perfil")}${top("comentarios", "Mais comentários")}${top("visualizacoes", "Mais visualizações")}</div>
     <h3 class="mt-tit">Audiência</h3><p class="mt-sub">Quem te segue comparado com quem interagiu no mês atual, em % de cada público.</p>
     <div class="mt-legenda"><span><i style="background:#d9cdd2"></i>Seguidores</span><span><i style="background:var(--magenta)"></i>Quem interagiu</span></div>
     <div class="grade">${blocoAud("Idade", "Idade")}${blocoAud("Gênero", "Gênero")}${blocoAud("Cidade", "Principais cidades")}</div>
     <h3 class="mt-tit">Carrossel x vídeo</h3><p class="mt-sub">Média por post no mês.</p>
     <div class="cartao tabela"><table><thead><tr><th>Formato</th><th>Posts</th><th>Alcance</th><th>Salvamentos</th><th>Compart.</th><th>Curtidas</th></tr></thead><tbody>${formatos}</tbody></table></div>
     <h3 class="mt-tit">Posts do mês</h3><p class="mt-sub">Escolha a categoria de cada post para o gráfico de categorias ficar certinho.</p>
-    <div class="cartao tabela mt-tab"><table><thead><tr><th>Dia</th><th>Post</th><th>Formato</th><th>Alcance</th><th>Salv.</th><th>Compart.</th><th>Curtidas</th><th>Categoria</th></tr></thead><tbody>${tabelaPosts}</tbody></table></div>`;
+    <div class="cartao tabela mt-tab"><table><thead><tr><th>Dia</th><th>Post</th><th>Formato</th><th>Alcance</th><th>Salv.</th><th>Compart.</th><th>Curtidas</th><th>Seguiram</th><th>Categoria</th></tr></thead><tbody>${tabelaPosts}</tbody></table></div>`;
 
   $("#mtCorpo").querySelectorAll("select[data-link]").forEach((sel) => sel.onchange = async () => {
     let cat = sel.value;
