@@ -321,6 +321,136 @@ function assinaturaValida(corpo, cabecalho) {
   return esperado.length === recebido.length && crypto.timingSafeEqual(Buffer.from(esperado), Buffer.from(recebido));
 }
 
+// ---------- métricas do Instagram (aba Métricas do painel) ----------
+// Lê posts dos últimos 90 dias, os números de cada post e a audiência do mês.
+// Usa METRICAS_TOKEN_<id> se existir (token com permissão de insights); senão, o TOKEN_<id> da automação.
+// Atualiza sozinho a cada 12 h e quando você clica em "Atualizar agora" (no máximo 1 vez a cada 15 min),
+// para não chamar a API demais (a Meta já bloqueou as contas uma vez por excesso de chamadas).
+const ARQ_METRICAS = path.join(DATA_DIR, "metricas.json");
+const ARQ_CATEGORIAS = path.join(DATA_DIR, "categorias.json");
+const DIAS_METRICAS = 90;
+let metricas = lerJson(ARQ_METRICAS, {});
+let categorias = lerJson(ARQ_CATEGORIAS, null) || {
+  // categorias de novembro/2026 do @larigarpelli
+  "https://www.instagram.com/p/DgXo_0iJSPN/": "Análise de Instagram",
+  "https://www.instagram.com/p/DgU1Ba3JaZr/": "Constância",
+  "https://www.instagram.com/p/DgQiI6mJSi6/": "Análise de Instagram",
+  "https://www.instagram.com/p/DgPpQptJbDv/": "Conexão",
+  "https://www.instagram.com/reel/DgOApNHu6yo/": "Bastidor do desafio",
+  "https://www.instagram.com/reel/Df2y-JLBA4x/": "Bastidor do desafio",
+  "https://www.instagram.com/p/Df0RDkulKPV/": "Constância",
+  "https://www.instagram.com/p/DfslwjCGaSQ/": "Ensino e prova",
+  "https://www.instagram.com/p/DfqHlM6Jb49/": "Ensino e prova",
+  "https://www.instagram.com/p/DfnrLWnJQyF/": "Constância",
+  "https://www.instagram.com/reel/Dfk33ajuwtr/": "Bastidor do desafio",
+  "https://www.instagram.com/p/DfiJXzBmfyS/": "Conexão",
+  "https://www.instagram.com/p/Dfa3VtOFMoK/": "Análise de Instagram",
+  "https://www.instagram.com/reel/DfS40FthzKj/": "Bastidor do desafio",
+};
+const atualizandoMetricas = {};
+
+function tokenMetricas(contaId) {
+  return (process.env[`METRICAS_TOKEN_${contaId}`] || "").trim().replace(/^["']|["']$/g, "") || tokenDe(contaId);
+}
+
+async function apiMetricas(token, caminho) {
+  const sep = caminho.includes("?") ? "&" : "?";
+  const res = await fetch(`${apiDe(token)}${caminho}${sep}access_token=${encodeURIComponent(token)}`);
+  const j = await res.json().catch(() => ({}));
+  if (!res.ok || j.error) throw new Error((j.error && j.error.message) || `erro ${res.status}`);
+  return j;
+}
+const esperar = (ms) => new Promise((ok) => setTimeout(ok, ms));
+
+async function insightsDoPost(token, mediaId) {
+  for (const m of ["reach,saved,shares,views", "reach,saved,shares"]) {
+    try {
+      const r = await apiMetricas(token, `/${mediaId}/insights?metric=${m}`);
+      const out = {};
+      for (const x of r.data || []) out[x.name] = x.values && x.values[0] ? x.values[0].value : (x.total_value || {}).value;
+      return out;
+    } catch {}
+  }
+  return {};
+}
+
+async function atualizarMetricas(contaId) {
+  const c = contas[contaId];
+  const token = tokenMetricas(contaId);
+  if (!c || !token || atualizandoMetricas[contaId]) return;
+  atualizandoMetricas[contaId] = true;
+  const anterior = metricas[contaId] || {};
+  try {
+    const limite = Date.now() - DIAS_METRICAS * 86400e3;
+    const posts = [];
+    let caminho = `/${contaId}/media?fields=id,timestamp,permalink,caption,media_type,like_count,comments_count&limit=50`;
+    for (let pagina = 0; caminho && pagina < 10; pagina++) {
+      const r = await apiMetricas(token, caminho);
+      let fim = false;
+      for (const p of r.data || []) {
+        if (new Date(p.timestamp).getTime() < limite) { fim = true; break; }
+        const ins = await insightsDoPost(token, p.id);
+        await esperar(250);
+        posts.push({
+          data: p.timestamp, tipo: p.media_type, link: p.permalink,
+          legenda: String(p.caption || "").replace(/\s+/g, " ").slice(0, 300),
+          curtidas: p.like_count || 0, comentarios: p.comments_count || 0,
+          alcance: ins.reach || 0, visualizacoes: ins.views || 0, salvamentos: ins.saved || 0, compartilhamentos: ins.shares || 0,
+        });
+      }
+      const prox = r.paging && r.paging.cursors && r.paging.cursors.after;
+      caminho = !fim && prox ? `/${contaId}/media?fields=id,timestamp,permalink,caption,media_type,like_count,comments_count&limit=50&after=${prox}` : null;
+    }
+    const audiencia = [];
+    const errosAud = [];
+    const generos = { F: "Mulheres", M: "Homens", U: "Não informado" };
+    for (const [metrica, publico] of [["follower_demographics", "Seguidores"], ["engaged_audience_demographics", "Quem interagiu"]]) {
+      for (const [quebra, dimensao] of [["age", "Idade"], ["gender", "Gênero"], ["city", "Cidade"]]) {
+        try {
+          const r = await apiMetricas(token, `/${contaId}/insights?metric=${metrica}&period=lifetime&metric_type=total_value&timeframe=this_month&breakdown=${quebra}`);
+          const item = (r.data || [])[0];
+          const res = (item && item.total_value && item.total_value.breakdowns && item.total_value.breakdowns[0] && item.total_value.breakdowns[0].results) || [];
+          for (const x of res) {
+            let grupo = x.dimension_values[0];
+            if (grupo === "U" && quebra === "age") continue;
+            if (quebra === "gender") grupo = generos[grupo] || grupo;
+            if (quebra === "city") grupo = String(grupo).split(",")[0];
+            audiencia.push({ publico, dimensao, grupo, pessoas: x.value || 0 });
+          }
+        } catch (e) {
+          errosAud.push(`${publico}/${dimensao}: ${e.message}`);
+        }
+        await esperar(250);
+      }
+    }
+    metricas[contaId] = {
+      atualizado_em: new Date().toISOString(),
+      posts,
+      audiencia: audiencia.length ? audiencia : anterior.audiencia || [],
+      erro: errosAud.length === 6 ? "Não consegui ler a audiência: " + errosAud[0] : "",
+    };
+    log(`[${c.nome}] métricas atualizadas: ${posts.length} posts, ${audiencia.length} linhas de audiência`);
+  } catch (e) {
+    metricas[contaId] = { ...anterior, erro: e.message.slice(0, 300), tentativa_em: new Date().toISOString() };
+    log(`[${c.nome}] não consegui atualizar as métricas: ${e.message.slice(0, 300)}`);
+  } finally {
+    atualizandoMetricas[contaId] = false;
+    try { fs.writeFileSync(ARQ_METRICAS, JSON.stringify(metricas)); } catch {}
+  }
+}
+
+async function atualizarTodasMetricas() {
+  for (const id of Object.keys(contas)) await atualizarMetricas(id);
+}
+// primeira leitura 1 min depois de ligar (se o que tem guardado for de mais de 12 h); depois a cada 12 h
+setTimeout(() => {
+  for (const id of Object.keys(contas)) {
+    const m = metricas[id];
+    if (!m || !m.atualizado_em || Date.now() - new Date(m.atualizado_em).getTime() > 12 * 3600e3) atualizarMetricas(id);
+  }
+}, 60e3);
+setInterval(atualizarTodasMetricas, 12 * 3600e3);
+
 // ---------- painel ----------
 
 function autorizado(req) {
@@ -438,6 +568,31 @@ async function rotasPainel(req, res, url) {
     const tokens = {};
     for (const id of Object.keys(contas)) tokens[id] = !!tokenDe(id);
     return json(res, 200, { contas, numeros: numeros(), contatos: Object.values(contatos).filter((ct) => contas[ct.conta]), tokens });
+  }
+  if (req.method === "GET" && url.pathname === "/painel/api/metricas") {
+    const saida = {};
+    for (const [id, c] of Object.entries(contas)) {
+      saida[id] = { nome: c.nome, atualizando: !!atualizandoMetricas[id], ...(metricas[id] || {}) };
+    }
+    return json(res, 200, { contas: saida, categorias });
+  }
+  const mm = url.pathname.match(/^\/painel\/api\/metricas\/(\d+)\/atualizar$/);
+  if (req.method === "POST" && mm && contas[mm[1]]) {
+    const m = metricas[mm[1]] || {};
+    const ultima = new Date(m.atualizado_em || m.tentativa_em || 0).getTime();
+    if (Date.now() - ultima < 15 * 60e3) return json(res, 200, { ok: false, motivo: "espere" });
+    atualizarMetricas(mm[1]);
+    return json(res, 200, { ok: true });
+  }
+  if (req.method === "POST" && url.pathname === "/painel/api/metricas/categoria") {
+    let corpo = {};
+    try { corpo = JSON.parse((await lerCorpo(req)).toString("utf8")); } catch {}
+    const link = String(corpo.link || "").slice(0, 300);
+    const cat = String(corpo.categoria || "").trim().slice(0, 40);
+    if (!/^https:\/\/www\.instagram\.com\//.test(link)) return json(res, 400, { ok: false });
+    if (cat) categorias[link] = cat; else delete categorias[link];
+    fs.writeFileSync(ARQ_CATEGORIAS, JSON.stringify(categorias, null, 2));
+    return json(res, 200, { ok: true });
   }
   // salvar / excluir uma automação, ou criar uma nova
   const m = url.pathname.match(/^\/painel\/api\/conta\/(\d+)\/(nova|automacao\/([\w-]+)(\/excluir)?)$/);

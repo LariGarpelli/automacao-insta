@@ -93,6 +93,34 @@
   .auto-linha b { color: var(--tinta); font-weight: 600; }
   button.perigo { font: inherit; font-size: 13px; background: none; border: 0; color: #c33; cursor: pointer; margin-left: auto; }
   .vazio { text-align: center; color: var(--suave); padding: 40px 10px; font-size: 14px; }
+  /* métricas */
+  .mt-topo { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 18px; }
+  .mt-topo select { font: inherit; font-size: 14px; border: 1px solid var(--linha); border-radius: 99px; padding: 9px 14px; background: var(--branco); }
+  .mt-topo .dica { flex: 1; min-width: 200px; }
+  .mt-kpis { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); margin-bottom: 16px; }
+  .mt-kpis .cartao { padding: 16px 18px; }
+  .mt-kpis .n { font-size: 26px; font-weight: 700; letter-spacing: -0.02em; }
+  .mt-kpis .l { font-size: 13px; color: var(--suave); }
+  .mt-kpis .v { font-size: 12px; margin-top: 2px; color: var(--suave); }
+  .sobe { color: var(--ok); font-weight: 600; } .desce { color: #c0392b; font-weight: 600; }
+  .mt-tit { font-size: 18px; margin: 30px 0 4px; } .mt-sub { color: var(--suave); font-size: 13px; margin: 0 0 14px; }
+  .mt-ritmo { display: flex; align-items: flex-end; gap: 3px; height: 180px; padding-top: 10px; }
+  .mt-ritmo i { flex: 1; min-width: 3px; background: #eadfe4; border-radius: 4px 4px 0 0; position: relative; }
+  .mt-ritmo i.sel { background: var(--magenta); }
+  .mt-ritmo i:hover { outline: 2px solid var(--ouro); }
+  .mt-eixo { display: flex; justify-content: space-between; font-size: 11px; color: var(--suave); margin-top: 6px; }
+  .mt-bar { display: grid; grid-template-columns: minmax(90px, 40%) 1fr auto; gap: 8px; align-items: center; font-size: 13px; margin-bottom: 8px; }
+  .mt-bar .barra { height: 12px; }
+  .mt-bar .barra i.b2 { background: var(--ouro); }
+  .mt-par .barra { height: 8px; margin: 2px 0; }
+  .mt-top ol { margin: 0; padding-left: 18px; display: grid; gap: 10px; font-size: 13px; }
+  .mt-top li a { color: var(--tinta); text-decoration: none; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .mt-top li .dica { display: block; }
+  .mt-top li b { float: right; margin-left: 8px; }
+  .mt-legenda { display: flex; gap: 14px; font-size: 12px; color: var(--suave); margin-bottom: 10px; }
+  .mt-legenda i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+  .mt-tab select { font: inherit; font-size: 13px; border: 1px solid var(--linha); border-radius: 8px; padding: 5px 8px; background: #fffdfc; max-width: 180px; }
+  .mt-tab td a { color: var(--tinta); }
   .aviso { background: var(--creme); border-radius: 14px; padding: 12px 16px; font-size: 13px; margin-bottom: 16px; }
 </style>
 </head>
@@ -102,13 +130,25 @@
   <h1>Seu <em>painel</em> de mensagens</h1>
   <p class="sub" id="atualizado">Carregando…</p>
   <nav>
-    <button class="ativo" data-aba="numeros">Números</button>
+    <button class="ativo" data-aba="metricas">Métricas</button>
+    <button data-aba="numeros">Números</button>
     <button data-aba="automacoes">Automações</button>
     <button data-aba="contatos">Contatos</button>
   </nav>
 </header>
 <main>
-  <section class="aba ativo" id="numeros">
+  <section class="aba ativo" id="metricas">
+    <div class="mt-topo">
+      <select id="mtConta" aria-label="Perfil"></select>
+      <select id="mtMes" aria-label="Mês"></select>
+      <span class="dica" id="mtStatus"></span>
+      <button class="sec" id="mtAtualizar">Atualizar agora</button>
+    </div>
+    <div class="aviso" id="mtAviso" hidden></div>
+    <div id="mtCorpo"><p class="dica">Carregando métricas…</p></div>
+  </section>
+
+  <section class="aba" id="numeros">
     <div class="total" id="totais"></div>
     <div class="grade" id="funis"></div>
   </section>
@@ -310,6 +350,130 @@ function desenharContatos() {
     : `<tr><td colspan="6" class="vazio">Nenhum contato ainda. Eles aparecem aqui assim que alguém comentar a palavra-chave.</td></tr>`;
 }
 ["#busca", "#fPerfil", "#fEtapa"].forEach((s) => $(s).addEventListener("input", desenharContatos));
+
+// ---------- métricas ----------
+let M = null;
+const mt = { conta: "", mes: "" };
+const nInt = (v) => Math.round(v || 0).toLocaleString("pt-BR");
+const nCurto = (v) => v >= 10000 ? (v / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 1 }) + " mil" : nInt(v);
+const NOMES_MES = ["janeiro","fevereiro","março","abril","maio","junho","julho","agosto","setembro","outubro","novembro","dezembro"];
+const nomeMes = (m) => NOMES_MES[+m.slice(5, 7) - 1] + " de " + m.slice(0, 4);
+const diaSP = (iso) => new Date(iso).toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" });
+const TIPOS = { CAROUSEL_ALBUM: "Carrossel", VIDEO: "Vídeo", IMAGE: "Foto" };
+const METR = [["posts","Posts publicados"],["alcance","Alcance"],["visualizacoes","Visualizações"],["curtidas","Curtidas"],["comentarios","Comentários"],["salvamentos","Salvamentos"],["compartilhamentos","Compartilhamentos"]];
+
+async function carregarMetricas() {
+  try {
+    const r = await fetch("/painel/api/metricas", { cache: "no-store" });
+    M = await r.json();
+  } catch { return; }
+  desenharMetricas();
+}
+
+function postsDe(id) {
+  const c = M.contas[id] || {};
+  return (c.posts || []).map((p) => ({ ...p, dia: diaSP(p.data), mes: diaSP(p.data).slice(0, 7), tipoNome: TIPOS[p.tipo] || p.tipo, categoria: M.categorias[p.link] || "Sem categoria" }));
+}
+
+function desenharMetricas() {
+  if (!M) return;
+  const ids = Object.keys(M.contas);
+  if (!mt.conta || !M.contas[mt.conta]) mt.conta = ids[0] || "";
+  const selC = $("#mtConta");
+  selC.innerHTML = ids.map((id) => `<option value="${id}">@${esc(M.contas[id].nome)}</option>`).join("");
+  selC.value = mt.conta;
+  const c = M.contas[mt.conta] || {};
+  const posts = postsDe(mt.conta);
+  const meses = [...new Set(posts.map((p) => p.mes))].sort().reverse();
+  if (!meses.includes(mt.mes)) mt.mes = meses[0] || "";
+  $("#mtMes").innerHTML = meses.map((m) => `<option value="${m}">${nomeMes(m)}</option>`).join("");
+  $("#mtMes").value = mt.mes;
+  $("#mtStatus").textContent = c.atualizando ? "Atualizando os números…" : c.atualizado_em ? "Números de " + quando(c.atualizado_em) : "Ainda sem números";
+  const aviso = $("#mtAviso");
+  aviso.hidden = !c.erro;
+  aviso.textContent = c.erro ? "Aviso do Instagram: " + c.erro + (/permission|permiss/i.test(c.erro) ? " · Crie no EasyPanel a variável METRICAS_TOKEN_" + mt.conta + " com o token do app Rita Fofocas." : "") : "";
+  if (!posts.length) { $("#mtCorpo").innerHTML = `<p class="dica">${c.atualizando ? "Buscando os posts no Instagram. Isso leva 1 ou 2 minutos." : "Nenhum post ainda. Clique em Atualizar agora."}</p>`; return; }
+
+  const doMes = posts.filter((p) => p.mes === mt.mes);
+  const ant = meses[meses.indexOf(mt.mes) + 1];
+  const doAnt = ant ? posts.filter((p) => p.mes === ant) : [];
+  const soma = (lista, k) => k === "posts" ? lista.length : lista.reduce((t, p) => t + (p[k] || 0), 0);
+  const kpis = METR.map(([k, l]) => {
+    const a = soma(doMes, k), b = soma(doAnt, k);
+    const v = ant && b ? a / b - 1 : null;
+    const vtxt = v == null ? "" : `<span class="${v < 0 ? "desce" : "sobe"}">${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(Math.round(v * 100))}%</span> vs. ${NOMES_MES[+ant.slice(5, 7) - 1]}`;
+    return `<div class="cartao"><div class="n">${k === "posts" ? nInt(a) : nCurto(a)}</div><div class="l">${l}</div><div class="v">${vtxt}</div></div>`;
+  }).join("");
+
+  const ordem = posts.slice().sort((a, b) => a.data.localeCompare(b.data));
+  const maxA = Math.max(1, ...ordem.map((p) => p.alcance));
+  const ritmo = ordem.map((p) => `<i class="${p.mes === mt.mes ? "sel" : ""}" style="height:${Math.max(2, (p.alcance / maxA) * 100)}%" title="${p.dia.slice(8, 10)}/${p.dia.slice(5, 7)} · ${p.tipoNome} · alcance ${nInt(p.alcance)}&#10;${esc(p.legenda.slice(0, 80))}"></i>`).join("");
+  const eixo = [...new Set(ordem.map((p) => p.mes))].map((m) => NOMES_MES[+m.slice(5, 7) - 1].slice(0, 3)).map((m) => `<span>${m}</span>`).join("");
+
+  const media = (g, k) => g.reduce((t, p) => t + (p[k] || 0), 0) / (g.length || 1);
+  const grupos = (lista, chave) => { const m = new Map(); for (const p of lista) { if (!m.has(p[chave])) m.set(p[chave], []); m.get(p[chave]).push(p); } return [...m]; };
+  const cats = grupos(doMes, "categoria");
+  const blocoCat = (k, rot) => {
+    const linhas = cats.map(([n, g]) => [n, media(g, k), g.length]).sort((a, b) => b[1] - a[1]);
+    const mx = Math.max(1, ...linhas.map((l) => l[1]));
+    return `<div class="cartao"><div class="l" style="margin-bottom:10px;font-weight:600">${rot}</div>${linhas.map(([n, v, q]) => `<div class="mt-bar" title="${q} ${q === 1 ? "post" : "posts"}"><span>${esc(n)}</span><div class="barra"><i style="width:${(v / mx) * 100}%"></i></div><b>${nInt(v)}</b></div>`).join("")}</div>`;
+  };
+
+  const top = (k, rot) => `<div class="cartao mt-top"><div class="l" style="margin-bottom:10px;font-weight:600">${rot}</div><ol>${doMes.slice().sort((a, b) => b[k] - a[k]).slice(0, 3).map((p) => `<li><b>${nInt(p[k])}</b><span class="dica">${p.dia.slice(8, 10)}/${p.dia.slice(5, 7)} · ${esc(p.categoria)}</span><a href="${esc(p.link)}" target="_blank" rel="noopener">${esc(p.legenda || "(sem legenda)")}</a></li>`).join("")}</ol></div>`;
+
+  const aud = c.audiencia || [];
+  const blocoAud = (dim, rot) => {
+    const tot = {};
+    for (const a of aud) if (a.dimensao === dim) tot[a.publico] = (tot[a.publico] || 0) + a.pessoas;
+    const porGrupo = new Map();
+    for (const a of aud) if (a.dimensao === dim) { if (!porGrupo.has(a.grupo)) porGrupo.set(a.grupo, {}); porGrupo.get(a.grupo)[a.publico] = a.pessoas / (tot[a.publico] || 1); }
+    let lista = [...porGrupo];
+    if (dim === "Idade") lista.sort((a, b) => a[0].localeCompare(b[0])); else lista.sort((a, b) => (b[1]["Quem interagiu"] || 0) - (a[1]["Quem interagiu"] || 0));
+    if (dim === "Cidade") lista = lista.slice(0, 8);
+    const mx = Math.max(0.01, ...lista.flatMap(([, v]) => [v["Seguidores"] || 0, v["Quem interagiu"] || 0]));
+    const pc = (v) => Math.round((v || 0) * 100) + "%";
+    return `<div class="cartao"><div class="l" style="margin-bottom:10px;font-weight:600">${rot}</div>${lista.map(([g, v]) => `<div class="mt-bar mt-par"><span>${esc(g)}</span><div><div class="barra"><i style="width:${((v["Seguidores"] || 0) / mx) * 100}%;background:#d9cdd2"></i></div><div class="barra"><i style="width:${((v["Quem interagiu"] || 0) / mx) * 100}%"></i></div></div><b style="font-size:12px;font-weight:500;color:var(--suave)">${pc(v["Seguidores"])} · <span style="color:var(--tinta)">${pc(v["Quem interagiu"])}</span></b></div>`).join("") || '<p class="dica">Sem dados de audiência ainda.</p>'}</div>`;
+  };
+
+  const formatos = grupos(doMes, "tipoNome").map(([n, g]) => `<tr><td>${esc(n)}</td><td>${g.length}</td><td>${nInt(media(g, "alcance"))}</td><td>${nInt(media(g, "salvamentos"))}</td><td>${nInt(media(g, "compartilhamentos"))}</td><td>${nInt(media(g, "curtidas"))}</td></tr>`).join("");
+
+  const todasCats = [...new Set(["Análise de Instagram", "Conexão", "Constância", "Ensino e prova", "Bastidor do desafio", ...Object.values(M.categorias)])].sort();
+  const opcoes = (atual) => `<option value="">Sem categoria</option>` + todasCats.map((n) => `<option ${n === atual ? "selected" : ""}>${esc(n)}</option>`).join("") + `<option value="__nova">+ Nova categoria…</option>`;
+  const tabelaPosts = doMes.slice().sort((a, b) => b.data.localeCompare(a.data)).map((p) => `<tr><td>${p.dia.slice(8, 10)}/${p.dia.slice(5, 7)}</td><td style="max-width:280px;white-space:normal"><a href="${esc(p.link)}" target="_blank" rel="noopener">${esc(p.legenda.slice(0, 90) || "(sem legenda)")}</a></td><td>${esc(p.tipoNome)}</td><td>${nInt(p.alcance)}</td><td>${nInt(p.salvamentos)}</td><td>${nInt(p.compartilhamentos)}</td><td>${nInt(p.curtidas)}</td><td><select data-link="${esc(p.link)}">${opcoes(M.categorias[p.link] || "")}</select></td></tr>`).join("");
+
+  $("#mtCorpo").innerHTML = `
+    <div class="mt-kpis">${kpis}</div>
+    <div class="cartao"><div class="l" style="font-weight:600">Alcance de cada post nos últimos 90 dias <span class="dica">(rosa = ${nomeMes(mt.mes)})</span></div><div class="mt-ritmo">${ritmo}</div><div class="mt-eixo">${eixo}</div></div>
+    <h3 class="mt-tit">Desempenho por categoria</h3><p class="mt-sub">Média por post de cada categoria no mês. Você escolhe a categoria de cada post na lista lá embaixo.</p>
+    <div class="grade">${blocoCat("alcance", "Alcance médio")}${blocoCat("salvamentos", "Salvamentos médios")}${blocoCat("compartilhamentos", "Compartilhamentos médios")}${blocoCat("curtidas", "Curtidas médias")}</div>
+    <h3 class="mt-tit">Top 3 por métrica</h3><p class="mt-sub">Os posts que mais puxaram cada número no mês.</p>
+    <div class="grade">${top("alcance", "Mais alcance")}${top("salvamentos", "Mais salvamentos")}${top("compartilhamentos", "Mais compartilhamentos")}${top("curtidas", "Mais curtidas")}${top("comentarios", "Mais comentários")}${top("visualizacoes", "Mais visualizações")}</div>
+    <h3 class="mt-tit">Audiência</h3><p class="mt-sub">Quem te segue comparado com quem interagiu no mês atual, em % de cada público.</p>
+    <div class="mt-legenda"><span><i style="background:#d9cdd2"></i>Seguidores</span><span><i style="background:var(--magenta)"></i>Quem interagiu</span></div>
+    <div class="grade">${blocoAud("Idade", "Idade")}${blocoAud("Gênero", "Gênero")}${blocoAud("Cidade", "Principais cidades")}</div>
+    <h3 class="mt-tit">Carrossel x vídeo</h3><p class="mt-sub">Média por post no mês.</p>
+    <div class="cartao tabela"><table><thead><tr><th>Formato</th><th>Posts</th><th>Alcance</th><th>Salvamentos</th><th>Compart.</th><th>Curtidas</th></tr></thead><tbody>${formatos}</tbody></table></div>
+    <h3 class="mt-tit">Posts do mês</h3><p class="mt-sub">Escolha a categoria de cada post para o gráfico de categorias ficar certinho.</p>
+    <div class="cartao tabela mt-tab"><table><thead><tr><th>Dia</th><th>Post</th><th>Formato</th><th>Alcance</th><th>Salv.</th><th>Compart.</th><th>Curtidas</th><th>Categoria</th></tr></thead><tbody>${tabelaPosts}</tbody></table></div>`;
+
+  $("#mtCorpo").querySelectorAll("select[data-link]").forEach((sel) => sel.onchange = async () => {
+    let cat = sel.value;
+    if (cat === "__nova") { cat = (prompt("Nome da nova categoria:") || "").trim(); if (!cat) { desenharMetricas(); return; } }
+    const link = sel.dataset.link;
+    if (cat) M.categorias[link] = cat; else delete M.categorias[link];
+    await fetch("/painel/api/metricas/categoria", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ link, categoria: cat }) });
+    desenharMetricas();
+  });
+}
+$("#mtConta").onchange = (e) => { mt.conta = e.target.value; mt.mes = ""; desenharMetricas(); };
+$("#mtMes").onchange = (e) => { mt.mes = e.target.value; desenharMetricas(); };
+$("#mtAtualizar").onclick = async () => {
+  const r = await fetch(`/painel/api/metricas/${mt.conta}/atualizar`, { method: "POST" }).then((x) => x.json()).catch(() => ({}));
+  $("#mtStatus").textContent = r.ok ? "Atualizando os números… leva 1 ou 2 minutos." : "Os números foram atualizados há pouco. Tente de novo em alguns minutos.";
+  if (r.ok) { let n = 0; const t = setInterval(async () => { await carregarMetricas(); if (++n > 18 || (M && !M.contas[mt.conta].atualizando)) clearInterval(t); }, 10000); }
+};
+carregarMetricas();
+setInterval(() => document.visibilityState === "visible" && !document.activeElement.matches("select") && carregarMetricas(), 5 * 60000);
 
 carregar();
 setInterval(() => document.visibilityState === "visible" && carregar(), 30000);
