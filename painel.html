@@ -439,14 +439,14 @@ function desenharMetricas() {
   const u30 = pf.ultimos30 || {};
   const novos = pf.novosPorDia || [];
   const mxN = Math.max(1, ...novos.map((x) => x.novos));
-  const cliques = u30.profile_links_taps != null ? u30.profile_links_taps : u30.website_clicks;
+  const cliques = Math.max(u30.profile_links_taps || 0, u30.website_clicks || 0) || null; // 0 costuma ser métrica não liberada
   const cartaoPf = (n, l, extra) => `<div class="cartao"><div class="n">${n}</div><div class="l">${l}</div><div class="v">${extra || ""}</div></div>`;
   const blocoPerfil = pf.seguidores == null ? "" : `
     <h3 class="mt-tit" style="margin-top:0">Perfil hoje</h3><p class="mt-sub">Números dos últimos 30 dias, para acompanhar se o perfil está crescendo e levando gente para o link.</p>
     <div class="mt-kpis">
       ${cartaoPf(nInt(pf.seguidores), "Seguidores", u30.seguiram != null ? `<span class="sobe">+${nInt(u30.seguiram)}</span> seguiram · <span class="desce">−${nInt(u30.deixaram || 0)}</span> saíram` : "")}
       ${u30.profile_views != null ? cartaoPf(nInt(u30.profile_views), "Visitas ao perfil", "últimos 30 dias") : ""}
-      ${cliques != null ? cartaoPf(nInt(cliques), "Cliques no link da bio", "últimos 30 dias") : ""}
+      ${cartaoPf(cliques != null ? nInt(cliques) : "—", "Cliques no link da bio", cliques != null ? "últimos 30 dias" : "o Instagram não informou esse número")}
       ${u30.accounts_engaged != null ? cartaoPf(nInt(u30.accounts_engaged), "Contas que interagiram", "últimos 30 dias") : ""}
     </div>
     ${novos.length ? `<div class="cartao"><div class="l" style="font-weight:600">Novos seguidores por dia <span class="dica">(últimos 30 dias)</span></div><div class="mt-ritmo" style="height:110px">${novos.map((x) => `<i class="sel" style="height:${Math.max(2, (x.novos / mxN) * 100)}%" title="${x.dia.slice(8, 10)}/${x.dia.slice(5, 7)} · ${nInt(x.novos)} novos"></i>`).join("")}</div></div>` : ""}`;
