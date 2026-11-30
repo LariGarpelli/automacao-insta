@@ -392,7 +392,7 @@ function desenharMetricas() {
   const aviso = $("#mtAviso");
   aviso.hidden = !c.erro;
   aviso.textContent = c.erro ? "Aviso do Instagram: " + c.erro + (/permission|permiss/i.test(c.erro) ? " · Crie no EasyPanel a variável METRICAS_TOKEN_" + mt.conta + " com o token do app Rita Fofocas." : "") : "";
-  if (!posts.length) { $("#mtCorpo").innerHTML = `<p class="dica">${c.atualizando ? "Buscando os posts no Instagram. Isso leva 1 ou 2 minutos." : "Nenhum post ainda. Clique em Atualizar agora."}</p>`; return; }
+  if (!posts.length) { $("#mtCorpo").innerHTML = `<p class="dica">${c.atualizando ? "Buscando os posts no Instagram. Isso leva 1 ou 2 minutos." : c.semToken ? "Para ver as métricas deste perfil, crie no EasyPanel (Ambiente) a variável METRICAS_TOKEN_" + mt.conta + " com o token do app Rita Fofocas e clique em Implantar." : "Nenhum post ainda. Clique em Atualizar agora."}</p>`; return; }
 
   const doMes = posts.filter((p) => p.mes === mt.mes);
   const ant = meses[meses.indexOf(mt.mes) + 1];

@@ -323,7 +323,7 @@ function assinaturaValida(corpo, cabecalho) {
 
 // ---------- métricas do Instagram (aba Métricas do painel) ----------
 // Lê posts dos últimos 90 dias, os números de cada post e a audiência do mês.
-// Usa METRICAS_TOKEN_<id> se existir (token com permissão de insights); senão, o TOKEN_<id> da automação.
+// Usa só METRICAS_TOKEN_<id> (token de outro app com permissão de insights), nunca o TOKEN_<id> da automação.
 // Atualiza sozinho a cada 12 h e quando você clica em "Atualizar agora" (no máximo 1 vez a cada 15 min),
 // para não chamar a API demais (a Meta já bloqueou as contas uma vez por excesso de chamadas).
 const ARQ_METRICAS = path.join(DATA_DIR, "metricas.json");
@@ -350,7 +350,9 @@ let categorias = lerJson(ARQ_CATEGORIAS, null) || {
 const atualizandoMetricas = {};
 
 function tokenMetricas(contaId) {
-  return (process.env[`METRICAS_TOKEN_${contaId}`] || "").trim().replace(/^["']|["']$/g, "") || tokenDe(contaId);
+  // Só usa um token separado (de outro app, ex.: Rita Fofocas). Nunca o token da automação:
+  // assim as chamadas de métricas não contam no limite da Meta para as DMs.
+  return (process.env[`METRICAS_TOKEN_${contaId}`] || "").trim().replace(/^["']|["']$/g, "");
 }
 
 async function apiMetricas(token, caminho) {
@@ -572,7 +574,7 @@ async function rotasPainel(req, res, url) {
   if (req.method === "GET" && url.pathname === "/painel/api/metricas") {
     const saida = {};
     for (const [id, c] of Object.entries(contas)) {
-      saida[id] = { nome: c.nome, atualizando: !!atualizandoMetricas[id], ...(metricas[id] || {}) };
+      saida[id] = { nome: c.nome, atualizando: !!atualizandoMetricas[id], semToken: !tokenMetricas(id), ...(metricas[id] || {}) };
     }
     return json(res, 200, { contas: saida, categorias });
   }
