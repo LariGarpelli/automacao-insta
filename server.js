@@ -649,8 +649,91 @@ function tratarKiwify(p) {
 }
 
 
+// ---------- gasto com anúncios da Meta (lido sozinho, 1x por dia) ----------
+// Usa a chave ANUNCIOS_TOKEN, se existir; senão tenta as chaves das Métricas (METRICAS_TOKEN_*).
+// Só leitura (ads_read). Nunca usa o token das automações de DM.
+gestao.meta ||= { dias: [], contas: [], erro: "", atualizado_em: "" };
+let atualizandoAnuncios = false;
+function tokensAnuncios() {
+  const lista = [process.env.ANUNCIOS_TOKEN, ...Object.entries(process.env).filter(([k]) => k.startsWith("METRICAS_TOKEN_")).map(([, v]) => v)];
+  return [...new Set(lista.map((t) => (t || "").trim().replace(/^["']|["']$/g, "")).filter((t) => t && !t.startsWith("IG")))];
+}
+const diaSPde = (ms) => new Date(ms).toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" });
+
+async function atualizarAnuncios() {
+  if (atualizandoAnuncios) return;
+  const tokens = tokensAnuncios();
+  if (!tokens.length) {
+    gestao.meta.erro = "sem-token";
+    return salvarGestao();
+  }
+  atualizandoAnuncios = true;
+  let ultimoErro = "";
+  try {
+    for (const token of tokens) {
+      let contas;
+      try {
+        const r = await apiMetricas(token, `/me/adaccounts?fields=account_id,name,account_status,currency&limit=50`);
+        contas = (r.data || []).filter((c) => c.account_status === 1 || c.account_status === 9);
+        const escolhida = (process.env.ANUNCIOS_CONTA || "").replace(/\D/g, "");
+        if (escolhida) contas = contas.filter((c) => c.account_id === escolhida);
+        if (!contas.length) { ultimoErro = "nenhuma conta de anúncios ativa encontrada com essa chave"; continue; }
+      } catch (e) {
+        ultimoErro = e.message;
+        continue;
+      }
+      // mês passado e este mês, dia a dia, por campanha
+      const hoje = diaSPde(Date.now());
+      const d = new Date(hoje + "T12:00:00");
+      d.setMonth(d.getMonth() - 1, 1);
+      const desde = d.toLocaleDateString("sv-SE");
+      const dias = [];
+      for (const c of contas) {
+        let caminho = `/act_${c.account_id}/insights?level=campaign&time_increment=1&fields=campaign_name,spend,date_start&limit=500&time_range=${encodeURIComponent(JSON.stringify({ since: desde, until: hoje }))}`;
+        for (let pg = 0; caminho && pg < 20; pg++) {
+          const r = await apiMetricas(token, caminho);
+          for (const x of r.data || []) dias.push({ data: x.date_start, campanha: x.campaign_name || "", gasto: Number(x.spend) || 0, conta: c.account_id });
+          const prox = r.paging && r.paging.cursors && r.paging.cursors.after && r.paging.next;
+          caminho = prox ? `${caminho.split("&after=")[0]}&after=${r.paging.cursors.after}` : null;
+          await esperar(300);
+        }
+      }
+      // troca só o período lido; o que é mais antigo fica guardado
+      gestao.meta.dias = [...gestao.meta.dias.filter((x) => x.data < desde), ...dias];
+      gestao.meta.contas = contas.map((c) => ({ id: c.account_id, nome: c.name }));
+      gestao.meta.erro = "";
+      gestao.meta.atualizado_em = new Date().toISOString();
+      salvarGestao();
+      log(`anúncios: ${dias.length} linhas de gasto lidas de ${contas.length} conta(s)`);
+      return;
+    }
+    gestao.meta.erro = ultimoErro.slice(0, 300) || "não consegui ler os anúncios";
+    gestao.meta.tentativa_em = new Date().toISOString();
+    salvarGestao();
+    log(`anúncios: não consegui ler o gasto: ${gestao.meta.erro}`);
+  } catch (e) {
+    gestao.meta.erro = e.message.slice(0, 300);
+    gestao.meta.tentativa_em = new Date().toISOString();
+    salvarGestao();
+    log(`anúncios: erro ao ler o gasto: ${gestao.meta.erro}`);
+  } finally {
+    atualizandoAnuncios = false;
+  }
+}
+// 2 min depois de ligar (se o que tem for de mais de 6 h) e todo dia às 6h, 12h e 20h (horário de Brasília)
+setTimeout(() => {
+  const t = new Date(gestao.meta.atualizado_em || 0).getTime();
+  if (Date.now() - t > 6 * 3600e3) atualizarAnuncios();
+}, 120e3);
+let ultimaHoraAds = "";
+setInterval(() => {
+  const h = new Date().toLocaleTimeString("en-GB", { timeZone: "America/Sao_Paulo", hour: "2-digit" });
+  const chave = diaSPde(Date.now()) + h;
+  if (["06", "12", "20"].includes(h) && ultimaHoraAds !== chave) { ultimaHoraAds = chave; atualizarAnuncios(); }
+}, 60e3);
+
 function dadosGestao() {
-  return { vendas: Object.values(vendas), anuncios: gestao.anuncios, metas: gestao.metas, planner: gestao.planner, kiwifyUrl: BASE_URL && segredoKiwify() ? `${BASE_URL}/kiwify/${segredoKiwify()}` : "" };
+  return { vendas: Object.values(vendas), anuncios: gestao.anuncios, meta: { ...gestao.meta, atualizando: atualizandoAnuncios }, metas: gestao.metas, planner: gestao.planner, kiwifyUrl: BASE_URL && segredoKiwify() ? `${BASE_URL}/kiwify/${segredoKiwify()}` : "" };
 }
 
 const txtCurto = (v, max) => String(v ?? "").slice(0, max);
@@ -660,6 +743,12 @@ async function rotasGestao(req, res, url) {
   const corpo = async () => { try { return JSON.parse((await lerCorpo(req)).toString("utf8")); } catch { return {}; } };
   if (req.method === "GET" && url.pathname === "/painel/api/gestao") return json(res, 200, dadosGestao());
 
+  if (req.method === "POST" && url.pathname === "/painel/api/anuncios/atualizar") {
+    const t = new Date(gestao.meta.atualizado_em || gestao.meta.tentativa_em || 0).getTime();
+    if (Date.now() - t < 10 * 60e3) return json(res, 200, { ok: false, motivo: "espere" });
+    atualizarAnuncios();
+    return json(res, 200, { ok: true });
+  }
   if (req.method === "POST" && url.pathname === "/painel/api/venda") {
     const b = await corpo();
     const id = "m" + crypto.randomBytes(4).toString("hex");

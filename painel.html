@@ -678,6 +678,7 @@ const brl = (v) => (v || 0).toLocaleString("pt-BR", { style: "currency", currenc
 const hojeSP = () => new Date().toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" });
 const mesAtual = () => hojeSP().slice(0, 7);
 const mesDe = (d) => { d = String(d || ""); return /^\d{4}-\d{2}/.test(d) && !d.includes("Z") ? d.slice(0, 7) : diaSP(d).slice(0, 7); };
+const diaSP2 = (d) => { d = String(d || ""); return /^\d{4}-\d{2}-\d{2}/.test(d) && !d.includes("Z") ? d.slice(0, 10) : diaSP(d); };
 const novoId = () => Math.random().toString(36).slice(2, 10);
 async function post(url, dados) {
   const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: dados === undefined ? undefined : JSON.stringify(dados) });
@@ -689,13 +690,13 @@ async function carregarGestao() {
   if (!r.ok) return;
   const novo = await r.json();
   if (!G) { P = novo.planner; G = novo; desenharSemana(); }
-  else { G.vendas = novo.vendas; G.anuncios = novo.anuncios; G.kiwifyUrl = novo.kiwifyUrl; }
+  else { G.vendas = novo.vendas; G.anuncios = novo.anuncios; G.kiwifyUrl = novo.kiwifyUrl; G.meta = novo.meta; }
   preencherMeses(); desenharInicio(); desenharVendas();
   if (!$("#gCorpo").children.length) desenharMetas();
 }
 
 function preencherMeses() {
-  const ms = new Set([mesAtual(), ...G.vendas.map((v) => mesDe(v.data)), ...G.anuncios.map((a) => a.data.slice(0, 7)), ...Object.keys(G.metas)]);
+  const ms = new Set([mesAtual(), ...G.vendas.map((v) => mesDe(v.data)), ...G.anuncios.map((a) => a.data.slice(0, 7)), ...((G.meta && G.meta.dias) || []).map((x) => x.data.slice(0, 7)), ...Object.keys(G.metas)]);
   const lista = [...ms].sort().reverse();
   for (const id of ["#vMes", "#gMes"]) {
     const s = $(id), atual = s.value || mesAtual();
@@ -707,9 +708,10 @@ function resumoMes(mes) {
   const vs = G.vendas.filter((v) => mesDe(v.data) === mes);
   const ok = vs.filter((v) => v.status === "aprovada");
   const fat = ok.reduce((s, v) => s + (v.valor || 0), 0);
-  const gasto = G.anuncios.filter((a) => a.data.slice(0, 7) === mes).reduce((s, a) => s + a.valor, 0);
+  const gastoMeta = ((G.meta && G.meta.dias) || []).filter((x) => x.data.slice(0, 7) === mes).reduce((s, x) => s + x.gasto, 0);
+  const gasto = G.anuncios.filter((a) => a.data.slice(0, 7) === mes).reduce((s, a) => s + a.valor, 0) + gastoMeta;
   const leads = D ? D.contatos.filter((c) => (c.primeiro || "").slice(0, 7) === mes).length : 0;
-  return { vs, ok, fat, gasto, leads, retorno: gasto ? fat / gasto : null, reemb: vs.filter((v) => v.status !== "aprovada").length };
+  return { vs, ok, fat, gasto, gastoMeta, leads, retorno: gasto ? fat / gasto : null, reemb: vs.filter((v) => v.status !== "aprovada").length };
 }
 
 function kpi(n, l, v = "") { return `<div class="cartao"><div class="n">${n}</div><div class="l">${l}</div>${v ? `<div class="v">${v}</div>` : ""}</div>`; }
@@ -767,12 +769,39 @@ function desenharVendas() {
   const ads = G.anuncios.filter((a) => a.data.slice(0, 7) === mes);
   for (const a of ads) if (a.produto) (prods[a.produto] ||= { n: 0, fat: 0, gasto: 0 }).gasto += a.valor;
   const nomesProd = [...new Set([...PRODUTOS, ...G.vendas.map((v) => v.produto)])];
+  const simples = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+  const diasMeta = ((G.meta && G.meta.dias) || []).filter((x) => x.data.slice(0, 7) === mes);
+  const camps = {};
+  for (const x of diasMeta) {
+    const c = (camps[x.campanha] ||= { gasto: 0, produto: "" }); c.gasto += x.gasto;
+    if (!c.produto) c.produto = [...nomesProd, ...Object.keys(prods)].sort((a, b) => b.length - a.length).find((n) => simples(x.campanha).includes(simples(n))) || "";
+  }
+  for (const c of Object.values(camps)) if (c.produto) (prods[c.produto] ||= { n: 0, fat: 0, gasto: 0 }).gasto += c.gasto;
+  // gráfico por dia
+  const ultimoDia = new Date(+mes.slice(0, 4), +mes.slice(5, 7), 0).getDate();
+  const porDia = Array.from({ length: ultimoDia }, (_, i) => ({ d: i + 1, gasto: 0, fat: 0 }));
+  for (const x of diasMeta) porDia[+x.data.slice(8, 10) - 1].gasto += x.gasto;
+  for (const a of ads) porDia[+a.data.slice(8, 10) - 1].gasto += a.valor;
+  for (const v of r.ok) { const dd = +String(diaSP2(v.data)).slice(8, 10); if (porDia[dd - 1]) porDia[dd - 1].fat += v.valor || 0; }
+  const topo = Math.max(1, ...porDia.map((p) => Math.max(p.gasto, p.fat)));
+  const M2 = G.meta || {};
+  const statusMeta = M2.erro === "sem-token" ? `<div class="aviso">Para puxar o gasto da Meta sozinho falta uma chave de anúncios no EasyPanel. Me chama que eu te passo o passo a passo.</div>`
+    : M2.erro ? `<div class="aviso">Não consegui ler seus anúncios na Meta: <i>${esc(M2.erro)}</i><br>Normalmente é falta da permissão <b>ads_read</b> na chave. Me manda um print disso que eu te ajudo.</div>`
+    : M2.atualizado_em ? `<span class="dica">Gasto da Meta (${esc((M2.contas || []).map((c) => c.nome).join(", "))}) lido em ${quando(M2.atualizado_em)}. Atualiza sozinho às 6h, 12h e 20h.</span>`
+    : `<span class="dica">Lendo os anúncios da Meta pela primeira vez…</span>`;
   $("#vCorpo").innerHTML = `
     <div class="kpis">
       ${kpi(brl(r.fat), "Faturamento", r.reemb ? `${r.reemb} reembolso${r.reemb === 1 ? "" : "s"} fora da conta` : "")}
       ${kpi(r.ok.length, "Vendas", r.ok.length ? "ticket médio " + brl(r.fat / r.ok.length) : "")}
-      ${kpi(brl(r.gasto), "Gasto em anúncio")}
+      ${kpi(brl(r.gasto), "Gasto em anúncio", r.gastoMeta ? `${brl(r.gastoMeta)} na Meta` : "")}
       ${kpi(retornoTxt(r.retorno), "Retorno", r.gasto && r.ok.length ? "custo por venda " + brl(r.gasto / r.ok.length) : "")}
+    </div>
+    <div class="cartao" style="margin-bottom:16px"><div class="perfil"><h3 style="margin:0">Dia a dia</h3><button class="sec" id="adsAtualizar">Atualizar anúncios agora</button></div>
+      <div style="margin-bottom:10px">${statusMeta}</div>
+      <div class="mt-legenda"><span><i style="background:var(--ouro)"></i>Gasto em anúncio</span><span><i style="background:var(--magenta)"></i>Vendas</span></div>
+      <div class="mt-ritmo" style="height:150px;gap:4px">${porDia.map((p) => `<div style="flex:1;display:flex;gap:1px;align-items:flex-end;height:100%" title="dia ${p.d}: gasto ${brl(p.gasto)} · vendas ${brl(p.fat)}"><i style="flex:1;height:${Math.max(p.gasto ? 2 : 0, (p.gasto / topo) * 100)}%;background:var(--ouro);border-radius:3px 3px 0 0"></i><i style="flex:1;height:${Math.max(p.fat ? 2 : 0, (p.fat / topo) * 100)}%;background:var(--magenta);border-radius:3px 3px 0 0"></i></div>`).join("")}</div>
+      <div class="mt-eixo"><span>1</span><span>${Math.ceil(ultimoDia / 2)}</span><span>${ultimoDia}</span></div>
+      ${Object.keys(camps).length ? `<div class="tabela" style="margin-top:14px"><table><thead><tr><th>Campanha na Meta</th><th>Gasto no mês</th><th>Produto</th></tr></thead><tbody>${Object.entries(camps).sort((a, b) => b[1].gasto - a[1].gasto).map(([n, c]) => `<tr><td>${esc(n)}</td><td>${brl(c.gasto)}</td><td>${c.produto ? esc(c.produto) : `<span class="dica">ponha o nome do produto no nome da campanha</span>`}</td></tr>`).join("")}</tbody></table></div>` : ""}
     </div>
     <div class="cartao" style="margin-bottom:16px"><h3>Por produto</h3>
       ${Object.keys(prods).length ? `<div class="tabela"><table><thead><tr><th>Produto</th><th>Vendas</th><th>Faturamento</th><th>Anúncio</th><th>Retorno</th></tr></thead><tbody>
@@ -785,7 +814,7 @@ function desenharVendas() {
         <div class="dica" style="margin:14px 0 6px">Venda por fora da Kiwify (ex.: consultoria):</div>
         <div class="miniform"><label>Produto<input id="vfProd" list="listaProd" placeholder="Consultoria"></label><label>Valor (R$)<input id="vfValor" inputmode="decimal" placeholder="500"></label><label>Data<input id="vfData" type="date" value="${hojeSP()}"></label><button class="sec" id="vfAdd">Adicionar</button></div>
       </div>
-      <div class="cartao"><h3>Gasto com anúncio</h3>
+      <div class="cartao"><h3>Outros gastos com anúncio</h3><div class="dica" style="margin:-6px 0 10px">O gasto da Meta entra sozinho. Aqui é para outros, como TikTok ou impulsionamento pago por fora.</div>
         ${ads.length ? `<div class="lista-simples">${ads.slice().sort((a, b) => b.data.localeCompare(a.data)).map((a) => `<div><span class="dica" style="width:42px">${dataCurta(a.data)}</span><span class="grow"><b>${esc(a.produto || "Geral")}</b>${a.nota ? `<span class="dica">${esc(a.nota)}</span>` : ""}</span><b>${brl(a.valor)}</b><button class="x" data-xa="${a.id}" title="Excluir">×</button></div>`).join("")}</div>` : `<p class="dica">Nenhum gasto lançado neste mês.</p>`}
         <div class="dica" style="margin:14px 0 6px">Lance o valor gasto (pode ser por semana ou por campanha). Escolha o produto para ver o retorno de cada um.</div>
         <div class="miniform"><label>Valor (R$)<input id="afValor" inputmode="decimal" placeholder="150"></label><label>Produto<input id="afProd" list="listaProd" placeholder="Geral"></label><label>Data<input id="afData" type="date" value="${hojeSP()}"></label><label>Nota<input id="afNota" placeholder="opcional"></label><button class="sec" id="afAdd">Lançar</button></div>
@@ -802,6 +831,12 @@ function desenharVendas() {
   $("#afAdd").onclick = async () => { if (!v("#afValor")) return; const r2 = await post("/painel/api/anuncio", { valor: v("#afValor"), produto: v("#afProd"), data: v("#afData"), nota: v("#afNota") }); if (r2) { G.anuncios.push(r2.anuncio); preencherMeses(); desenharVendas(); desenharInicio(); } };
   $("#vCorpo").querySelectorAll("[data-xv]").forEach((b) => b.onclick = async () => { if (!confirm("Excluir esta venda?")) return; if (await post(`/painel/api/venda/${b.dataset.xv}/excluir`)) { G.vendas = G.vendas.filter((x) => x.id !== b.dataset.xv); desenharVendas(); desenharInicio(); } });
   $("#vCorpo").querySelectorAll("[data-xa]").forEach((b) => b.onclick = async () => { if (!confirm("Excluir este gasto?")) return; if (await post(`/painel/api/anuncio/${b.dataset.xa}/excluir`)) { G.anuncios = G.anuncios.filter((x) => x.id !== b.dataset.xa); desenharVendas(); desenharInicio(); } });
+  $("#adsAtualizar").onclick = async () => {
+    const b = $("#adsAtualizar"); b.disabled = true;
+    const r3 = await post("/painel/api/anuncios/atualizar");
+    if (r3 && r3.ok) { b.textContent = "Lendo…"; setTimeout(carregarGestao, 15000); setTimeout(carregarGestao, 45000); }
+    else { b.textContent = "Já atualizou há pouco"; }
+  };
   const kc = $("#kwCopiar"); if (kc) kc.onclick = () => { navigator.clipboard.writeText($("#kwUrl").value); kc.textContent = "Copiado ✓"; };
 }
 $("#vMes").onchange = desenharVendas;
