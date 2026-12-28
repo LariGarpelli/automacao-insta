@@ -30,7 +30,7 @@ function lerJson(arq, padrao) {
 }
 let contas = lerJson(ARQ_AUTOMACOES, null) || require("./config");
 
-// Formato: contas[contaId] = { nome, automacoes: [ { id, nome, ativo, direto, gatilhos, mensagem1, mensagem2, etiqueta, respostaComentario } ] }
+// Formato: contas[contaId] = { nome, automacoes: [ { id, nome, ativo, direto, gatilhos, passos: [...], lembrete, etiqueta, respostaComentario } ] }
 // Converte o formato antigo (uma automação por perfil) sem perder nada.
 for (const [id, c] of Object.entries(contas)) {
   if (!Array.isArray(c.automacoes)) {
@@ -45,6 +45,30 @@ if (REMOVIDAS.some((id) => contas[id])) {
   try {
     fs.writeFileSync(ARQ_AUTOMACOES, JSON.stringify(contas, null, 2));
   } catch {}
+}
+// Mensagens em sequência: cada automação tem uma lista "passos".
+// Cada passo: { texto, acao: "proximo" | "link" | "nenhum", botao, link }
+//   proximo = botão que manda a mensagem seguinte · link = botão que abre o link · nenhum = sem botão (a próxima vai sozinha)
+// Converte o formato antigo (mensagem1 + mensagem2) sem perder nada.
+const LEMBRETE_PADRAO = { ativo: false, horas: 12, texto: "Oiee {nome}, conseguiu ver? ✨", repetirBotao: true };
+let migrou = false;
+for (const c of Object.values(contas)) {
+  for (const a of c.automacoes) {
+    if (!Array.isArray(a.passos)) {
+      const m1 = a.mensagem1 || {}, m2 = a.mensagem2 || {};
+      a.passos = [
+        { texto: m1.texto || "", acao: "proximo", botao: m1.botao || "Quero sim", link: "" },
+        { texto: m2.texto || "", acao: "link", botao: m2.botao || "Quero garantir", link: m2.link || "" },
+      ];
+      delete a.mensagem1;
+      delete a.mensagem2;
+      migrou = true;
+    }
+    if (!a.lembrete) { a.lembrete = { ...LEMBRETE_PADRAO }; migrou = true; }
+  }
+}
+if (migrou) {
+  try { fs.writeFileSync(ARQ_AUTOMACOES, JSON.stringify(contas, null, 2)); } catch {}
 }
 function acharAutomacao(contaId, autoId) {
   const c = contas[contaId];
@@ -149,46 +173,131 @@ function montarTexto(modelo, nome) {
 
 // ---------- envio das mensagens ----------
 
-async function enviarMensagem1(contaId, a, destinatario, nome) {
-  return chamarApi(contaId, `/${contaId}/messages`, {
-    method: "POST",
-    body: {
-      recipient: destinatario,
-      message: {
-        attachment: {
-          type: "template",
-          payload: {
-            template_type: "button",
-            text: montarTexto(a.mensagem1.texto, nome),
-            buttons: [{ type: "postback", title: a.mensagem1.botao, payload: `PASSO_2:${contaId}:${a.id}` }],
-          },
-        },
-      },
-    },
-  });
+// Janela do Instagram: só dá para mandar mensagem até 24 h depois da última interação da pessoa
+// (mandar DM, responder Story ou clicar num botão). Quem só comentou recebe UMA mensagem (a resposta
+// privada ao comentário) e só depois de clicar no botão abre a janela.
+const ARQ_ESTADO = path.join(DATA_DIR, "lembretes.json");
+const estado = lerJson(ARQ_ESTADO, {});
+estado.janelas ||= {};   // "conta:usuário" -> última interação (ms)
+estado.lembretes ||= {}; // "conta:usuário:automação" -> lembrete agendado
+estado.lembrados ||= {}; // "conta:usuário:automação" -> já recebeu o lembrete (só 1 por pessoa)
+let salvarEstadoTimer = null;
+function salvarEstado() {
+  clearTimeout(salvarEstadoTimer);
+  salvarEstadoTimer = setTimeout(() => fs.writeFile(ARQ_ESTADO, JSON.stringify(estado), () => {}), 1000);
+}
+function marcarInteracao(contaId, usuarioId) {
+  estado.janelas[`${contaId}:${usuarioId}`] = Date.now();
+  salvarEstado();
+}
+function fimDaJanela(contaId, usuarioId) {
+  return (estado.janelas[`${contaId}:${usuarioId}`] || 0) + 24 * 3600e3;
+}
+function janelaAberta(contaId, usuarioId, folga = 60e3) {
+  return Date.now() < fimDaJanela(contaId, usuarioId) - folga;
 }
 
-async function enviarMensagem2(contaId, a, usuarioId, destinatario, nome) {
-  const link = BASE_URL && usuarioId ? `${BASE_URL}/r/${contaId}/${a.id}/${usuarioId}` : a.mensagem2.link;
-  return chamarApi(contaId, `/${contaId}/messages`, {
-    method: "POST",
-    body: {
-      recipient: destinatario || { id: usuarioId },
-      message: {
-        attachment: {
-          type: "template",
-          payload: {
-            template_type: "button",
-            text: montarTexto(a.mensagem2.texto, nome),
-            buttons: [{ type: "web_url", title: a.mensagem2.botao, url: link }],
-          },
-        },
-      },
-    },
-  });
+function linkRastreado(contaId, a, usuarioId, idx) {
+  const p = a.passos[idx];
+  return BASE_URL && usuarioId ? `${BASE_URL}/r/${contaId}/${a.id}/${usuarioId}/${idx}` : p.link;
 }
+
+// monta a mensagem do passo (com o botão certo) — usada também pelo lembrete
+function montarMensagem(contaId, a, idx, usuarioId, texto) {
+  const p = a.passos[idx];
+  const temProximo = p.acao === "proximo" && p.botao && a.passos[idx + 1];
+  const temLink = p.acao === "link" && p.botao && p.link;
+  if (!temProximo && !temLink) return { text: texto.slice(0, 1000) };
+  const botao = temProximo
+    ? { type: "postback", title: p.botao, payload: `PASSO:${contaId}:${a.id}:${idx + 1}` }
+    : { type: "web_url", title: p.botao, url: linkRastreado(contaId, a, usuarioId, idx) };
+  return { attachment: { type: "template", payload: { template_type: "button", text: texto.slice(0, 640), buttons: [botao] } } };
+}
+
+// evita mandar o mesmo passo duas vezes seguidas (clique repetido, clique que chega também como texto)
+const passoEnviado = new Map();
+function jaEnviouPasso(contaId, usuarioId, autoId, idx) {
+  const t = passoEnviado.get(`${contaId}:${usuarioId}:${autoId}:${idx}`);
+  return t && Date.now() - t < 10 * 60e3;
+}
+
+async function enviarPasso(contaId, a, idx, usuarioId, { destinatario, nome = "" } = {}) {
+  const c = contas[contaId];
+  const p = a.passos[idx];
+  if (!p) return;
+  passoEnviado.set(`${contaId}:${usuarioId}:${a.id}:${idx}`, Date.now());
+  const message = montarMensagem(contaId, a, idx, usuarioId, montarTexto(p.texto, nome));
+  await chamarApi(contaId, `/${contaId}/messages`, { method: "POST", body: { recipient: destinatario || { id: usuarioId }, message } });
+  log(`[${c.nome} · ${a.nome}] mensagem ${idx + 1} enviada para ${usuarioId}`);
+
+  const chave = `${contaId}:${usuarioId}:${a.id}`;
+  const esperaClique = !!message.attachment;
+  if (esperaClique) agendarLembrete(contaId, a, usuarioId, idx, nome);
+  else delete estado.lembretes[chave];
+  salvarEstado();
+
+  // sem botão: a próxima mensagem vai sozinha logo em seguida
+  if (!esperaClique && a.passos[idx + 1]) {
+    if (!janelaAberta(contaId, usuarioId)) {
+      log(`[${c.nome} · ${a.nome}] mensagem ${idx + 2} não enviada: o Instagram só libera depois que a pessoa clica num botão ou manda mensagem`);
+      return;
+    }
+    await esperar(2500);
+    await enviarPasso(contaId, a, idx + 1, usuarioId, { nome });
+  }
+}
+
+// ---------- lembrete ("oi, conseguiu ver?") ----------
+
+function agendarLembrete(contaId, a, usuarioId, idx, nome) {
+  const chave = `${contaId}:${usuarioId}:${a.id}`;
+  delete estado.lembretes[chave];
+  const l = a.lembrete || {};
+  if (!l.ativo || estado.lembrados[chave]) return;
+  if (!janelaAberta(contaId, usuarioId)) return; // quem só comentou e não clicou: o Instagram não deixa
+  estado.lembretes[chave] = { conta: contaId, auto: a.id, usuario: usuarioId, passo: idx, nome, em: Date.now() + l.horas * 3600e3 };
+}
+
+function cancelarLembrete(contaId, usuarioId, autoId) {
+  const chave = `${contaId}:${usuarioId}:${autoId}`;
+  if (estado.lembretes[chave]) {
+    delete estado.lembretes[chave];
+    salvarEstado();
+  }
+}
+
+async function conferirLembretes() {
+  const agora = Date.now();
+  for (const [chave, l] of Object.entries(estado.lembretes)) {
+    if (agora < l.em) continue;
+    delete estado.lembretes[chave];
+    salvarEstado();
+    const c = contas[l.conta];
+    const a = acharAutomacao(l.conta, l.auto);
+    if (!c || !a || a.ativo === false || !a.lembrete || !a.lembrete.ativo || !a.passos[l.passo]) continue;
+    if (!janelaAberta(l.conta, l.usuario)) {
+      log(`[${c.nome} · ${a.nome}] lembrete não enviado para ${l.usuario}: passou das 24 h que o Instagram permite`);
+      continue;
+    }
+    try {
+      const texto = montarTexto(a.lembrete.texto, l.nome);
+      const message = a.lembrete.repetirBotao ? montarMensagem(l.conta, a, l.passo, l.usuario, texto) : { text: texto };
+      await chamarApi(l.conta, `/${l.conta}/messages`, { method: "POST", body: { recipient: { id: l.usuario }, message } });
+      estado.lembrados[chave] = agora;
+      salvarEstado();
+      registrar(l.conta, a.id, l.usuario, "lembrete");
+      log(`[${c.nome} · ${a.nome}] lembrete enviado para ${l.usuario}`);
+    } catch (e) {
+      log(`[${c.nome} · ${a.nome}] lembrete para ${l.usuario} deu ERRO: ${e.message.slice(0, 300)}`);
+    }
+  }
+}
+setInterval(() => conferirLembretes().catch((e) => log("ERRO lembretes:", e.message)), 60e3);
 
 // ---------- tratamento dos eventos da Meta ----------
+
+// por onde a automação começa: "pular a primeira mensagem" começa da segunda
+const inicio = (a) => (a.direto && a.passos.length > 1 ? 1 : 0);
 
 async function tratarComentario(contaId, valor) {
   const c = contas[contaId];
@@ -199,9 +308,7 @@ async function tratarComentario(contaId, valor) {
   if (jaVisto(`c:${valor.id}`)) return;
   log(`[${c.nome} · ${a.nome}] comentário de @${autor.username || autor.id}: "${valor.text}"`);
   registrar(contaId, a.id, autor.id, "gatilho", { username: autor.username, origem: "comentário" });
-  if (a.direto) await enviarMensagem2(contaId, a, autor.id, { comment_id: valor.id });
-  else await enviarMensagem1(contaId, a, { comment_id: valor.id }, "");
-  log(`[${c.nome} · ${a.nome}] mensagem 1 enviada (comentário ${valor.id})`);
+  await enviarPasso(contaId, a, inicio(a), autor.id, { destinatario: { comment_id: valor.id } });
   modoRapido(contaId);
   const frases = (a.respostaComentario || []).filter(Boolean);
   if (!frases.length) return;
@@ -214,18 +321,20 @@ async function tratarComentario(contaId, valor) {
   }
 }
 
-// Quando o clique no botão chega como texto (ex.: "Simm ✨" lido pelo Plano B), tratamos como clique.
-const mensagem2Enviada = new Map(); // "conta:usuario:automação" -> quando a mensagem 2 foi enviada
-function jaRecebeuMensagem2(contaId, usuarioId, autoId) {
-  const t = mensagem2Enviada.get(`${contaId}:${usuarioId}:${autoId}`);
-  return t && Date.now() - t < 10 * 60e3;
-}
-function marcarMensagem2(contaId, usuarioId, autoId) {
-  mensagem2Enviada.set(`${contaId}:${usuarioId}:${autoId}`, Date.now());
-}
 function textoDoBotao(texto, botao) {
   const limpar = (x) => normalizar(x).replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
   return !!botao && limpar(texto) !== "" && limpar(texto) === limpar(botao);
+}
+
+// a pessoa clicou no botão do passo "idx - 1": manda o passo "idx"
+async function avancar(contaId, a, usuarioId, idx, comoTexto) {
+  const c = contas[contaId];
+  if (!a.passos[idx] || jaEnviouPasso(contaId, usuarioId, a.id, idx)) return;
+  cancelarLembrete(contaId, usuarioId, a.id);
+  log(`[${c.nome} · ${a.nome}] ${usuarioId} clicou em "${a.passos[idx - 1].botao}"${comoTexto ? " (chegou como texto)" : ""}`);
+  registrar(contaId, a.id, usuarioId, "botao");
+  const p = await perfil(contaId, usuarioId);
+  await enviarPasso(contaId, a, idx, usuarioId, { nome: p.nome });
 }
 
 async function tratarMensagem(contaId, ev) {
@@ -234,19 +343,15 @@ async function tratarMensagem(contaId, ev) {
   const usuarioId = ev.sender && ev.sender.id;
   if (!usuarioId || usuarioId === contaId) return;
 
-  // clique no botão da mensagem 1 — payload "PASSO_2:<conta>:<automação>" (ou o antigo "PASSO_2:<conta>")
+  // clique num botão — payload "PASSO:<conta>:<automação>:<passo>" (ou os antigos "PASSO_2:<conta>[:<automação>]")
   if (ev.postback) {
     if (jaVisto(`p:${ev.postback.mid || usuarioId + ev.timestamp}`)) return;
-    const [tipo, conta, autoId] = String(ev.postback.payload || "").split(":");
-    if (tipo !== "PASSO_2" || conta !== contaId) return;
+    marcarInteracao(contaId, usuarioId);
+    const [tipo, conta, autoId, n] = String(ev.postback.payload || "").split(":");
+    if (conta !== contaId || (tipo !== "PASSO" && tipo !== "PASSO_2")) return;
     const a = acharAutomacao(contaId, autoId);
     if (!a) return;
-    if (jaRecebeuMensagem2(contaId, usuarioId, a.id)) return;
-    marcarMensagem2(contaId, usuarioId, a.id);
-    log(`[${c.nome} · ${a.nome}] ${usuarioId} clicou em "${a.mensagem1.botao}"`);
-    registrar(contaId, a.id, usuarioId, "botao");
-    await enviarMensagem2(contaId, a, usuarioId);
-    log(`[${c.nome} · ${a.nome}] mensagem 2 enviada para ${usuarioId}`);
+    await avancar(contaId, a, usuarioId, tipo === "PASSO" ? Number(n) : 1);
     return;
   }
 
@@ -257,20 +362,17 @@ async function tratarMensagem(contaId, ev) {
   const ultimo = vistos.get(chaveTexto);
   if (ev._consulta && ultimo && Date.now() - ultimo < 120e3) return; // já tratada pelo webhook agora há pouco
   vistos.set(chaveTexto, Date.now());
+  marcarInteracao(contaId, usuarioId);
 
   const ehStory = !!(msg.reply_to && msg.reply_to.story);
 
-  // texto igual ao botão da mensagem 1 ("Simm ✨") = a pessoa clicou no botão
-  const clicada = !ehStory && c.automacoes.find((x) => x.ativo !== false && !x.direto && x.mensagem1 && textoDoBotao(msg.text, x.mensagem1.botao));
-  if (clicada) {
-    if (jaRecebeuMensagem2(contaId, usuarioId, clicada.id)) return;
-    marcarMensagem2(contaId, usuarioId, clicada.id);
-    log(`[${c.nome} · ${clicada.nome}] ${usuarioId} clicou em "${clicada.mensagem1.botao}" (chegou como texto)`);
-    registrar(contaId, clicada.id, usuarioId, "botao");
-    const pb = await perfil(contaId, usuarioId);
-    await enviarMensagem2(contaId, clicada, usuarioId, null, pb.nome);
-    log(`[${c.nome} · ${clicada.nome}] mensagem 2 enviada para ${usuarioId}`);
-    return;
+  // texto igual ao botão de uma mensagem ("Simm ✨") = a pessoa clicou no botão
+  if (!ehStory) {
+    for (const x of c.automacoes) {
+      if (x.ativo === false) continue;
+      const i = x.passos.findIndex((p, k) => p.acao === "proximo" && x.passos[k + 1] && textoDoBotao(msg.text, p.botao));
+      if (i >= 0) return avancar(contaId, x, usuarioId, i + 1, true);
+    }
   }
   const a = c.automacoes.find((x) => x.ativo !== false && temPalavra(msg.text, ehStory ? x.gatilhos.story : x.gatilhos.dm));
   if (!a) {
@@ -282,9 +384,7 @@ async function tratarMensagem(contaId, ev) {
   log(`[${c.nome} · ${a.nome}] ${ehStory ? "resposta ao story" : "DM"} de ${usuarioId}: "${msg.text}"`);
   const p = await perfil(contaId, usuarioId);
   registrar(contaId, a.id, usuarioId, "gatilho", { ...p, origem: ehStory ? "story" : "DM" });
-  if (a.direto) await enviarMensagem2(contaId, a, usuarioId, null, p.nome);
-  else await enviarMensagem1(contaId, a, { id: usuarioId }, p.nome);
-  log(`[${c.nome} · ${a.nome}] mensagem 1 enviada para ${usuarioId}`);
+  await enviarPasso(contaId, a, inicio(a), usuarioId, { nome: p.nome });
   modoRapido(contaId);
 }
 
@@ -570,11 +670,17 @@ function limparAutomacao(a, id) {
       story: lista(a.gatilhos && a.gatilhos.story),
       dm: lista(a.gatilhos && a.gatilhos.dm),
     },
-    mensagem1: { texto: txt(a.mensagem1 && a.mensagem1.texto, 640), botao: txt(a.mensagem1 && a.mensagem1.botao, 20) },
-    mensagem2: {
-      texto: txt(a.mensagem2 && a.mensagem2.texto, 640),
-      botao: txt(a.mensagem2 && a.mensagem2.botao, 20),
-      link: txt(a.mensagem2 && a.mensagem2.link, 500),
+    passos: (Array.isArray(a.passos) ? a.passos : []).slice(0, 10).map((p) => ({
+      texto: txt(p && p.texto, 1000),
+      acao: ["proximo", "link", "nenhum"].includes(p && p.acao) ? p.acao : "nenhum",
+      botao: txt(p && p.botao, 20),
+      link: txt(p && p.link, 500),
+    })),
+    lembrete: {
+      ativo: !!(a.lembrete && a.lembrete.ativo),
+      horas: Math.min(23, Math.max(1, Math.round(Number(a.lembrete && a.lembrete.horas) || 12))),
+      texto: txt(a.lembrete && a.lembrete.texto, 640),
+      repetirBotao: !(a.lembrete && a.lembrete.repetirBotao === false),
     },
     etiqueta: txt(a.etiqueta, 60),
     respostaComentario: lista(a.respostaComentario).slice(0, 10),
@@ -650,8 +756,11 @@ async function rotasPainel(req, res, url) {
             nome: "Nova automação",
             ativo: false,
             gatilhos: { comentario: [], story: [], dm: [] },
-            mensagem1: { texto: "Oiee {nome} ✨\n\n", botao: "Quero sim" },
-            mensagem2: { texto: "", botao: "Quero garantir", link: "https://" },
+            passos: [
+              { texto: "Oiee {nome} ✨\n\n", acao: "proximo", botao: "Quero sim" },
+              { texto: "", acao: "link", botao: "Quero garantir", link: "https://" },
+            ],
+            lembrete: LEMBRETE_PADRAO,
             etiqueta: "",
             respostaComentario: ["Te mandei no direct! ✨", "Corre no direct que te mandei 💌"],
           },
@@ -732,20 +841,22 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
-  // clique no link da mensagem 2: registra a etiqueta e redireciona para a página de venda
-  // /r/<conta>/<automação>/<usuário>  (e o formato antigo /r/<conta>/<usuário>)
-  const m = url.pathname.match(/^\/r\/(\d+)\/([\w-]+)(?:\/([\w-]+))?$/);
+  // clique num link: registra a etiqueta e redireciona para a página de venda
+  // /r/<conta>/<automação>/<usuário>/<passo>  (e os formatos antigos /r/<conta>/<automação>/<usuário> e /r/<conta>/<usuário>)
+  const m = url.pathname.match(/^\/r\/(\d+)\/([\w-]+)(?:\/([\w-]+))?(?:\/(\d+))?$/);
   if (req.method === "GET" && m && contas[m[1]]) {
     const autoId = m[3] ? m[2] : null;
     const usuarioId = m[3] || m[2];
     const a = acharAutomacao(m[1], autoId) || contas[m[1]].automacoes[0];
-    if (!a) {
+    const p = a && ((a.passos[Number(m[4])] && a.passos[Number(m[4])].link ? a.passos[Number(m[4])] : null) || a.passos.find((x) => x.acao === "link" && x.link));
+    if (!p) {
       res.writeHead(404);
       return res.end();
     }
+    cancelarLembrete(m[1], usuarioId, a.id);
     registrar(m[1], a.id, usuarioId, "link", { etiqueta: a.etiqueta });
     log(`[${contas[m[1]].nome} · ${a.nome}] ${usuarioId} clicou no link → etiqueta ${a.etiqueta}`);
-    res.writeHead(302, { Location: a.mensagem2.link });
+    res.writeHead(302, { Location: p.link });
     return res.end();
   }
 

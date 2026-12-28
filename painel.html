@@ -92,6 +92,18 @@
   .auto-linha:first-of-type { border-top: 0; }
   .auto-linha b { color: var(--tinta); font-weight: 600; }
   button.perigo { font: inherit; font-size: 13px; background: none; border: 0; color: #c33; cursor: pointer; margin-left: auto; }
+  .passo { border: 1px solid var(--linha); border-radius: 14px; padding: 14px 16px 16px; display: grid; gap: 12px; background: #fffdfc; }
+  .passo-topo { display: flex; align-items: center; gap: 6px; }
+  .passo-topo b { font-size: 13px; color: #a3256f; margin-right: auto; }
+  .passo-topo button { font: inherit; font-size: 13px; border: 1px solid var(--linha); background: var(--branco); border-radius: 8px; padding: 3px 9px; cursor: pointer; color: var(--suave); }
+  .passo-topo button.tirar { color: #c33; }
+  .passo-topo button:disabled { opacity: .35; cursor: default; }
+  .passo select, .lembrete-linha input[type=number] { font: inherit; font-size: 14px; color: var(--tinta); border: 1px solid var(--linha); border-radius: 10px; padding: 9px 10px; background: #fffdfc; }
+  .seta-baixo { text-align: center; color: var(--suave); font-size: 12px; margin: -4px 0; }
+  .lembrete-linha { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--tinta); flex-wrap: wrap; }
+  .lembrete-linha input[type=number] { width: 72px; }
+  .marcar { display: flex; gap: 8px; align-items: center; font-size: 13px; color: var(--tinta); }
+  .bolha.lemb { border-style: dashed; }
   .vazio { text-align: center; color: var(--suave); padding: 40px 10px; font-size: 14px; }
   /* métricas */
   .mt-topo { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 18px; }
@@ -225,11 +237,11 @@ function desenharNumeros() {
 function formAutomacao(id, a) {
   return `
     <details class="cartao" data-id="${id}" data-auto="${a.id}">
-      <summary><div><b>${esc(a.nome)}</b> <span class="selo ${a.ativo === false ? "off" : ""}" style="margin-left:6px">${a.ativo === false ? "pausada" : "ativa"}</span><div class="dica">${esc((a.gatilhos.comentario || []).join(", ") || "sem palavra")}${a.etiqueta ? " · " + esc(a.etiqueta) : ""}</div></div><span class="seta">›</span></summary>
+      <summary><div><b>${esc(a.nome)}</b> <span class="selo ${a.ativo === false ? "off" : ""}" style="margin-left:6px">${a.ativo === false ? "pausada" : "ativa"}</span><div class="dica">${esc((a.gatilhos.comentario || []).join(", ") || "sem palavra")} · ${a.passos.length} mensage${a.passos.length === 1 ? "m" : "ns"}${a.lembrete && a.lembrete.ativo ? " · com lembrete" : ""}${a.etiqueta ? " · " + esc(a.etiqueta) : ""}</div></div><span class="seta">›</span></summary>
       <div class="form">
         <label>Nome da automação (só pra você)<input type="text" maxlength="40" name="nome" value="${esc(a.nome)}"></label>
         <div class="chave"><span>Automação ligada<small>Desligue para pausar sem apagar nada.</small></span><input type="checkbox" name="ativo" ${a.ativo === false ? "" : "checked"}></div>
-        <div class="chave"><span>Mandar o link direto<small>Pula a primeira mensagem e o botão.</small></span><input type="checkbox" name="direto" ${a.direto ? "checked" : ""}></div>
+        <div class="chave"><span>Pular a primeira mensagem<small>Começa direto pela mensagem 2.</small></span><input type="checkbox" name="direto" ${a.direto ? "checked" : ""}></div>
         <fieldset><legend>Palavras-chave</legend>
           <div class="dica">Separe por vírgula. Vale maiúscula, minúscula e a palavra no meio de uma frase. Se duas automações tiverem a mesma palavra, vale a de cima.</div>
           <label>Comentário em post ou Reel<input type="text" name="g_comentario" value="${esc((a.gatilhos.comentario || []).join(", "))}"></label>
@@ -238,18 +250,18 @@ function formAutomacao(id, a) {
             <label>Direct (DM)<input type="text" name="g_dm" value="${esc((a.gatilhos.dm || []).join(", "))}"></label>
           </div>
         </fieldset>
-        <fieldset class="m1"><legend>Mensagem 1</legend>
-          <label>Texto<textarea name="m1_texto">${esc(a.mensagem1.texto)}</textarea></label>
-          <div class="dica">Use {nome} para o primeiro nome da pessoa (funciona em DM e Story).</div>
-          <label>Botão (até 20 letras)<input type="text" maxlength="20" name="m1_botao" value="${esc(a.mensagem1.botao)}"></label>
+        <fieldset><legend>Mensagens</legend>
+          <div class="dica">Use {nome} para o primeiro nome da pessoa (funciona em DM e Story). Quem vem de comentário recebe só a 1ª mensagem até clicar no botão — regra do Instagram, então a 1ª precisa ter botão.</div>
+          <div class="passos"></div>
+          <button type="button" class="sec mais">+ Adicionar mensagem</button>
+          <label>Etiqueta de quem clica no link<input type="text" name="etiqueta" value="${esc(a.etiqueta)}"></label>
         </fieldset>
-        <fieldset><legend>Mensagem 2 (com o link)</legend>
-          <label>Texto<textarea name="m2_texto">${esc(a.mensagem2.texto)}</textarea></label>
-          <div class="linha2">
-            <label>Botão (até 20 letras)<input type="text" maxlength="20" name="m2_botao" value="${esc(a.mensagem2.botao)}"></label>
-            <label>Etiqueta de quem clica<input type="text" name="etiqueta" value="${esc(a.etiqueta)}"></label>
-          </div>
-          <label>Link<input type="url" name="m2_link" value="${esc(a.mensagem2.link)}"></label>
+        <fieldset><legend>Lembrete se a pessoa parar no meio</legend>
+          <div class="chave"><span>Mandar lembrete<small>Vai uma vez só, para quem não clicou no botão ou no link.</small></span><input type="checkbox" name="l_ativo" ${a.lembrete && a.lembrete.ativo ? "checked" : ""}></div>
+          <div class="lembrete-linha">Mandar depois de <input type="number" name="l_horas" min="1" max="23" value="${(a.lembrete && a.lembrete.horas) || 12}"> horas sem resposta</div>
+          <label>Texto do lembrete<textarea name="l_texto" style="min-height:70px">${esc((a.lembrete && a.lembrete.texto) || "")}</textarea></label>
+          <label class="marcar"><input type="checkbox" name="l_botao" ${a.lembrete && a.lembrete.repetirBotao === false ? "" : "checked"}> Repetir o botão da mensagem em que a pessoa parou</label>
+          <div class="dica">O Instagram só deixa mandar mensagem até 24 h depois que a pessoa clicou num botão ou mandou DM, por isso o máximo é 23 h. Quem só comentou e nunca clicou não recebe lembrete.</div>
         </fieldset>
         <fieldset><legend>Resposta pública no comentário</legend>
           <label>Frases (uma por linha, o sistema sorteia)<textarea name="respostas" style="min-height:80px">${esc((a.respostaComentario || []).join("\n"))}</textarea></label>
@@ -261,14 +273,73 @@ function formAutomacao(id, a) {
     </details>`;
 }
 
+const ACOES = [["proximo", "Botão que manda a próxima mensagem"], ["link", "Botão que abre um link"], ["nenhum", "Sem botão (a próxima vai sozinha)"]];
+function htmlPasso(p, i, total) {
+  return `<div class="passo">
+    <div class="passo-topo"><b>Mensagem ${i + 1}</b>
+      <button type="button" class="sobe" ${i === 0 ? "disabled" : ""} title="Subir">↑</button>
+      <button type="button" class="desce" ${i === total - 1 ? "disabled" : ""} title="Descer">↓</button>
+      <button type="button" class="tirar" ${total === 1 ? "disabled" : ""}>Remover</button></div>
+    <label>Texto<textarea class="p_texto">${esc(p.texto)}</textarea></label>
+    <label>Depois desta mensagem<select class="p_acao">${ACOES.map(([v, l]) => `<option value="${v}" ${p.acao === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+    <div class="linha2 p_botoes">
+      <label>Texto do botão (até 20 letras)<input type="text" maxlength="20" class="p_botao" value="${esc(p.botao)}"></label>
+      <label class="p_link_l">Link<input type="url" class="p_link" value="${esc(p.link || "")}" placeholder="https://"></label>
+    </div>
+  </div>`;
+}
+function lerPassos(el) {
+  return [...el.querySelectorAll(".passo")].map((d) => ({
+    texto: d.querySelector(".p_texto").value, acao: d.querySelector(".p_acao").value,
+    botao: d.querySelector(".p_botao").value, link: d.querySelector(".p_link").value,
+  }));
+}
+function desenharPassos(el, passos) {
+  const box = el.querySelector(".passos");
+  box.innerHTML = passos.map((p, i) => htmlPasso(p, i, passos.length)).join('<div class="seta-baixo">↓</div>');
+  box.querySelectorAll(".passo").forEach((d, i) => {
+    const mexer = (fn) => { const ps = lerPassos(el); fn(ps); desenharPassos(el, ps); el.dispatchEvent(new Event("input")); };
+    d.querySelector(".sobe").onclick = () => mexer((ps) => ps.splice(i - 1, 0, ps.splice(i, 1)[0]));
+    d.querySelector(".desce").onclick = () => mexer((ps) => ps.splice(i + 1, 0, ps.splice(i, 1)[0]));
+    d.querySelector(".tirar").onclick = () => { if (confirm(`Remover a mensagem ${i + 1}?`)) mexer((ps) => ps.splice(i, 1)); };
+  });
+  ajustarPassos(el);
+}
+function ajustarPassos(el) {
+  const ds = [...el.querySelectorAll(".passo")];
+  ds.forEach((d, i) => {
+    const acao = d.querySelector(".p_acao").value;
+    d.querySelector(".p_botoes").style.display = acao === "nenhum" ? "none" : "";
+    d.querySelector(".p_link_l").style.display = acao === "link" ? "" : "none";
+    d.querySelector('option[value="proximo"]').disabled = i === ds.length - 1;
+  });
+}
+
 function ligarForm(el) {
+  const auto = D.contas[el.dataset.id].automacoes.find((x) => x.id === el.dataset.auto);
+  desenharPassos(el, auto.passos);
+  el.querySelector(".mais").onclick = () => {
+    const ps = lerPassos(el);
+    const ult = ps[ps.length - 1];
+    ps.push({ texto: "", acao: "nenhum", botao: "", link: "" });
+    desenharPassos(el, ps); el.dispatchEvent(new Event("input"));
+    el.querySelectorAll(".p_texto")[ps.length - 1].focus();
+  };
   const atualizarPrevia = () => {
+    ajustarPassos(el);
     const f = ler(el);
-    el.querySelector(".m1").style.display = f.direto ? "none" : "";
-    const b = (t, bt) => `<div class="bolha">${esc((t || "").replace("{nome}", "Ana"))}<div class="bt">${esc(bt)}</div></div>`;
-    el.querySelector(".bolhas").innerHTML = (f.direto ? "" : b(f.mensagem1.texto, f.mensagem1.botao)) + b(f.mensagem2.texto, f.mensagem2.botao);
+    const ini = f.direto && f.passos.length > 1 ? 1 : 0;
+    const b = (t, bt, cls = "") => `<div class="bolha ${cls}">${esc((t || "").replace("{nome}", "Ana"))}${bt ? `<div class="bt">${esc(bt)}</div>` : ""}</div>`;
+    let h = f.passos.slice(ini).map((p, k) => {
+      const i = k + ini;
+      const temBotao = (p.acao === "proximo" && f.passos[i + 1]) || (p.acao === "link");
+      return b(p.texto, temBotao ? p.botao : "");
+    }).join("");
+    if (f.lembrete.ativo) h += `<div class="dica">Se parar sem clicar, depois de ${f.lembrete.horas} h:</div>` + b(f.lembrete.texto, f.lembrete.repetirBotao ? "(mesmo botão)" : "", "lemb");
+    el.querySelector(".bolhas").innerHTML = h;
   };
   el.addEventListener("input", atualizarPrevia);
+  el.addEventListener("change", atualizarPrevia);
   atualizarPrevia();
   const url = `/painel/api/conta/${el.dataset.id}/automacao/${el.dataset.auto}`;
   el.querySelector("button.pri").onclick = async () => {
@@ -326,8 +397,8 @@ function ler(el) {
   return {
     nome: v("nome").value, ativo: v("ativo").checked, direto: v("direto").checked,
     gatilhos: { comentario: v("g_comentario").value, story: v("g_story").value, dm: v("g_dm").value },
-    mensagem1: { texto: v("m1_texto").value, botao: v("m1_botao").value },
-    mensagem2: { texto: v("m2_texto").value, botao: v("m2_botao").value, link: v("m2_link").value },
+    passos: lerPassos(el),
+    lembrete: { ativo: v("l_ativo").checked, horas: Number(v("l_horas").value) || 12, texto: v("l_texto").value, repetirBotao: v("l_botao").checked },
     etiqueta: v("etiqueta").value,
     respostaComentario: v("respostas").value.split("\n").map((s) => s.trim()).filter(Boolean),
   };
