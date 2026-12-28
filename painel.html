@@ -786,6 +786,7 @@ function desenharVendas() {
   const topo = Math.max(1, ...porDia.map((p) => Math.max(p.gasto, p.fat)));
   const M2 = G.meta || {};
   const statusMeta = M2.erro === "sem-token" ? `<div class="aviso">Para puxar o gasto da Meta sozinho falta uma chave de anúncios no EasyPanel. Me chama que eu te passo o passo a passo.</div>`
+    : M2.erro === "chave-errada" ? `<div class="aviso">A chave das Métricas não enxerga contas de anúncios. Falta criar uma chave de anúncios (ANUNCIOS_TOKEN) no EasyPanel.</div>`
     : M2.erro ? `<div class="aviso">Não consegui ler seus anúncios na Meta: <i>${esc(M2.erro)}</i><br>Normalmente é falta da permissão <b>ads_read</b> na chave. Me manda um print disso que eu te ajudo.</div>`
     : M2.atualizado_em ? `<span class="dica">Gasto da Meta (${esc((M2.contas || []).map((c) => c.nome).join(", "))}) lido em ${quando(M2.atualizado_em)}. Atualiza sozinho às 6h, 12h e 20h.</span>`
     : `<span class="dica">Lendo os anúncios da Meta pela primeira vez…</span>`;

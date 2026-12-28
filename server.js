@@ -672,15 +672,24 @@ async function atualizarAnuncios() {
   try {
     for (const token of tokens) {
       let contas;
+      const fixa = (process.env.ANUNCIOS_CONTA || "").replace(/\D/g, "");
       try {
+        if (fixa) {
+          // conta informada no EasyPanel: vai direto nela
+          const c = await apiMetricas(token, `/act_${fixa}?fields=account_id,name,account_status`);
+          contas = [c];
+          throw { pronto: true };
+        }
         const r = await apiMetricas(token, `/me/adaccounts?fields=account_id,name,account_status,currency&limit=50`);
         contas = (r.data || []).filter((c) => c.account_status === 1 || c.account_status === 9);
         const escolhida = (process.env.ANUNCIOS_CONTA || "").replace(/\D/g, "");
         if (escolhida) contas = contas.filter((c) => c.account_id === escolhida);
         if (!contas.length) { ultimoErro = "nenhuma conta de anúncios ativa encontrada com essa chave"; continue; }
       } catch (e) {
-        ultimoErro = e.message;
-        continue;
+        if (!e.pronto) {
+          ultimoErro = /nonexisting field \(adaccounts\)/.test(e.message) ? "chave-errada" : e.message;
+          continue;
+        }
       }
       // mês passado e este mês, dia a dia, por campanha
       const hoje = diaSPde(Date.now());
