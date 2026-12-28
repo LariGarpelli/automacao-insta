@@ -134,22 +134,124 @@
   .mt-tab select { font: inherit; font-size: 13px; border: 1px solid var(--linha); border-radius: 8px; padding: 5px 8px; background: #fffdfc; max-width: 180px; }
   .mt-tab td a { color: var(--tinta); }
   .aviso { background: var(--creme); border-radius: 14px; padding: 12px 16px; font-size: 13px; margin-bottom: 16px; }
+  /* layout com menu lateral */
+  body { display: flex; min-height: 100vh; }
+  aside { width: 232px; flex: none; align-self: flex-start; background: #241d22; color: #f3e9ee; padding: 22px 14px; position: sticky; top: 0; height: 100vh; overflow-y: auto; }
+  aside .marca { color: #fff; padding: 0 8px 18px; font-size: 15px; }
+  aside nav { display: block; border: 0; overflow: visible; }
+  aside .grupo-menu { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: #a8949f; margin: 18px 8px 6px; font-weight: 600; }
+  aside nav button { display: flex; width: 100%; align-items: center; gap: 10px; text-align: left; color: #e9dce3; padding: 9px 10px; border-radius: 10px; border: 0; font-size: 14px; }
+  aside nav button:hover { background: #3a2f36; }
+  aside nav button.ativo { background: var(--rosa); color: #6d1a4c; font-weight: 600; }
+  aside nav button span { width: 18px; text-align: center; opacity: .9; }
+  .conteudo { flex: 1; min-width: 0; }
+  .conteudo header { padding: 28px 28px 0; max-width: 1180px; }
+  .conteudo main { max-width: 1180px; margin: 0; padding: 20px 28px 80px; }
+  @media (max-width: 860px) {
+    body { display: block; }
+    aside { width: auto; height: auto; position: sticky; z-index: 5; padding: 10px 10px 8px; }
+    aside .marca { padding: 2px 6px 8px; }
+    aside nav { display: flex; gap: 4px; overflow-x: auto; }
+    aside .grupo-menu { display: none; }
+    aside nav button { width: auto; white-space: nowrap; padding: 8px 12px; }
+    .conteudo header { padding: 20px 16px 0; } .conteudo main { padding: 16px 16px 80px; }
+  }
+  /* início, vendas, metas */
+  .kpis { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); margin-bottom: 18px; }
+  .kpis .cartao { padding: 16px 18px; }
+  .kpis .n { font-size: 26px; font-weight: 700; letter-spacing: -0.02em; }
+  .kpis .l { font-size: 13px; color: var(--suave); } .kpis .v { font-size: 12px; color: var(--suave); margin-top: 2px; }
+  .duas { display: grid; gap: 16px; grid-template-columns: 1fr 1fr; } @media (max-width: 900px) { .duas { grid-template-columns: 1fr; } }
+  .cartao h3 { margin: 0 0 12px; font-size: 16px; }
+  .barra-meta { margin-bottom: 14px; } .barra-meta .rot { display: flex; justify-content: space-between; font-size: 13px; color: var(--suave); margin-bottom: 5px; } .barra-meta .rot b { color: var(--tinta); }
+  .barra-meta .barra { height: 12px; }
+  .barra-meta.ok .barra i { background: var(--ok); }
+  .miniform { display: flex; gap: 8px; flex-wrap: wrap; align-items: end; }
+  .miniform label { flex: 1; min-width: 110px; }
+  .miniform input, .miniform select { font: inherit; font-size: 14px; border: 1px solid var(--linha); border-radius: 10px; padding: 9px 10px; background: #fffdfc; width: 100%; color: var(--tinta); }
+  .lista-simples { display: grid; } .lista-simples > div { display: flex; gap: 10px; align-items: center; padding: 10px 0; border-top: 1px solid #f3ecef; font-size: 14px; }
+  .lista-simples > div:first-child { border-top: 0; }
+  .lista-simples .grow { flex: 1; min-width: 0; } .lista-simples .grow .dica { display: block; }
+  .x { background: none; border: 0; color: #b9a9b1; cursor: pointer; font-size: 16px; padding: 0 4px; } .x:hover { color: #c33; }
+  .origem { font-size: 11px; padding: 2px 8px; border-radius: 99px; background: #f1ecee; color: var(--suave); }
+  .origem.kiwify { background: #e3f5ec; color: #23764d; }
+  .reemb { text-decoration: line-through; color: #b9a9b1; }
+  .copiar { display: flex; gap: 8px; } .copiar input { flex: 1; font: inherit; font-size: 13px; border: 1px solid var(--linha); border-radius: 10px; padding: 9px 10px; background: #fffdfc; }
+  .cartao ol.passo-a-passo { margin: 8px 0 0; padding-left: 18px; font-size: 13px; color: var(--suave); display: grid; gap: 4px; }
+  .check { display: flex; gap: 8px; align-items: center; font-size: 14px; padding: 6px 0; }
+  .check input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--magenta); flex: none; }
+  .check.feito span { text-decoration: line-through; color: #b9a9b1; }
+  /* semana */
+  .sem-topo { display: flex; gap: 10px; align-items: center; margin-bottom: 14px; flex-wrap: wrap; }
+  .sem-topo b { font-size: 16px; min-width: 170px; text-align: center; }
+  .ideia-box { display: flex; gap: 8px; margin-bottom: 14px; }
+  .ideia-box input { flex: 1; font: inherit; font-size: 14px; border: 1px solid var(--linha); border-radius: 12px; padding: 11px 14px; background: var(--branco); }
+  .ideias { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+  .ideias .tarefa { background: var(--creme); border-color: #efe0a8; }
+  .semana { display: grid; grid-template-columns: repeat(7, minmax(135px, 1fr)); gap: 10px; overflow-x: auto; padding-bottom: 6px; }
+  .dia { background: var(--branco); border: 1px solid var(--linha); border-radius: 14px; padding: 10px; min-height: 220px; display: flex; flex-direction: column; gap: 6px; }
+  .dia.hoje { border-color: var(--magenta); box-shadow: 0 0 0 2px var(--rosa); }
+  .dia.alvo { background: #fff3f8; }
+  .dia-topo { display: flex; justify-content: space-between; font-size: 12px; font-weight: 600; text-transform: uppercase; color: var(--suave); padding: 2px 2px 6px; }
+  .tarefa { display: flex; gap: 7px; align-items: flex-start; font-size: 13px; background: #fbf7f9; border: 1px solid #f1e7ec; border-radius: 9px; padding: 7px 8px; cursor: grab; line-height: 1.35; }
+  .tarefa input { margin-top: 1px; accent-color: var(--magenta); flex: none; }
+  .tarefa { position: relative; padding-right: 20px; } .tarefa span { flex: 1; min-width: 0; overflow-wrap: break-word; } .tarefa.feito span { text-decoration: line-through; color: #b9a9b1; }
+  .tarefa .x { font-size: 14px; visibility: hidden; position: absolute; right: 2px; top: 5px; } .tarefa:hover .x { visibility: visible; }
+  .add-tarefa { font: inherit; font-size: 13px; border: 0; background: none; padding: 6px 4px; color: var(--tinta); width: 100%; border-radius: 8px; }
+  .add-tarefa:focus { outline: 1px solid var(--linha); background: #fffdfc; }
+  .habitos table { font-size: 13px; } .habitos td, .habitos th { padding: 6px 6px; text-align: center; } .habitos td:first-child, .habitos th:first-child { text-align: left; }
+  .habitos input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--magenta); }
 </style>
 </head>
 <body>
-<header>
-  <div class="marca"><b></b> Automação Lari</div>
-  <h1>Seu <em>painel</em> de mensagens</h1>
-  <p class="sub" id="atualizado">Carregando…</p>
+<aside>
+  <div class="marca"><b></b> Painel Lari</div>
   <nav>
-    <button class="ativo" data-aba="metricas">Métricas</button>
-    <button data-aba="numeros">Números</button>
-    <button data-aba="automacoes">Automações</button>
-    <button data-aba="contatos">Contatos</button>
+    <button class="ativo" data-aba="inicio"><span>⌂</span>Início</button>
+    <div class="grupo-menu">Vendas</div>
+    <button data-aba="vendas"><span>$</span>Vendas e anúncios</button>
+    <button data-aba="metas"><span>◎</span>Metas do mês</button>
+    <div class="grupo-menu">Organização</div>
+    <button data-aba="semana"><span>▦</span>Minha semana</button>
+    <div class="grupo-menu">Instagram</div>
+    <button data-aba="metricas"><span>↗</span>Métricas</button>
+    <div class="grupo-menu">Automação</div>
+    <button data-aba="automacoes"><span>✉</span>Automações</button>
+    <button data-aba="numeros"><span>#</span>Números</button>
+    <button data-aba="contatos"><span>☺</span>Contatos</button>
   </nav>
+</aside>
+<div class="conteudo">
+<header>
+  <h1 id="titulo">Seu <em>painel</em></h1>
+  <p class="sub" id="atualizado">Carregando…</p>
 </header>
 <main>
-  <section class="aba ativo" id="metricas">
+  <section class="aba ativo" id="inicio"><p class="dica">Carregando…</p></section>
+
+  <section class="aba" id="vendas">
+    <div class="mt-topo"><select id="vMes" aria-label="Mês"></select><span class="dica">Vendas da Kiwify entram sozinhas. Anúncio e vendas por fora você lança aqui.</span></div>
+    <div id="vCorpo"></div>
+  </section>
+
+  <section class="aba" id="metas">
+    <div class="mt-topo"><select id="gMes" aria-label="Mês"></select><span class="dica salvoMeta"></span></div>
+    <div id="gCorpo"></div>
+  </section>
+
+  <section class="aba" id="semana">
+    <div class="ideia-box"><input id="novaIdeia" placeholder="✎  Anotar uma ideia ou tarefa — organiza depois"><button class="pri" id="addIdeia">Anotar</button></div>
+    <div class="ideias" id="ideias"></div>
+    <div class="sem-topo"><button class="sec" id="semAnt">‹</button><b id="semNome"></b><button class="sec" id="semProx">›</button><button class="sec" id="semHoje">Esta semana</button><span class="dica">Arraste as tarefas para outro dia.</span></div>
+    <div class="semana" id="dias"></div>
+    <div class="duas" style="margin-top:16px">
+      <div class="cartao"><h3>Prioridades da semana</h3><div id="prioridades"></div></div>
+      <div class="cartao habitos"><h3>Hábitos</h3><div class="tabela" id="habitos"></div>
+        <div class="miniform" style="margin-top:10px"><label><input id="novoHabito" placeholder="Novo hábito (ex.: gravar 10 vídeos)"></label><button class="sec" id="addHabito">Adicionar</button></div></div>
+    </div>
+  </section>
+
+  <section class="aba" id="metricas">
     <div class="mt-topo">
       <select id="mtConta" aria-label="Perfil"></select>
       <select id="mtMes" aria-label="Mês"></select>
@@ -187,6 +289,7 @@
     </table></div>
   </section>
 </main>
+</div>
 
 <script>
 let D = null;
@@ -195,16 +298,20 @@ const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<
 const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0);
 const quando = (iso) => iso ? new Date(iso).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "";
 
-document.querySelectorAll("nav button").forEach((b) => b.onclick = () => {
+const TITULOS = { inicio: "Seu <em>painel</em>", vendas: "Vendas e <em>anúncios</em>", metas: "Metas do <em>mês</em>", semana: "Minha <em>semana</em>", metricas: "<em>Métricas</em> do Instagram", automacoes: "Suas <em>automações</em>", numeros: "Números da <em>automação</em>", contatos: "<em>Contatos</em>" };
+function irPara(aba) {
   document.querySelectorAll("nav button, .aba").forEach((x) => x.classList.remove("ativo"));
-  b.classList.add("ativo"); $("#" + b.dataset.aba).classList.add("ativo");
-});
+  $(`nav button[data-aba="${aba}"]`).classList.add("ativo"); $("#" + aba).classList.add("ativo");
+  $("#titulo").innerHTML = TITULOS[aba] || "";
+  window.scrollTo(0, 0);
+}
+document.querySelectorAll("nav button").forEach((b) => b.onclick = () => irPara(b.dataset.aba));
 
 async function carregar() {
   const r = await fetch("/painel/api/dados", { cache: "no-store" });
   D = await r.json();
   $("#atualizado").textContent = "Atualizado às " + new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
-  desenharNumeros(); desenharContatos();
+  desenharNumeros(); desenharContatos(); if (G) desenharInicio();
   if (!$("#listaAutomacoes").children.length) desenharAutomacoes();
 }
 
@@ -564,6 +671,242 @@ $("#mtAtualizar").onclick = async () => {
 carregarMetricas();
 setInterval(() => document.visibilityState === "visible" && !document.activeElement.matches("select") && carregarMetricas(), 5 * 60000);
 
+// ---------- vendas, anúncios, metas e semana ----------
+let G = null, P = null;
+const PRODUTOS = ["Carrossel Magnético", "Editor Magnético", "DM Magnética", "Box Criativo", "Consultoria"];
+const brl = (v) => (v || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+const hojeSP = () => new Date().toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" });
+const mesAtual = () => hojeSP().slice(0, 7);
+const mesDe = (d) => { d = String(d || ""); return /^\d{4}-\d{2}/.test(d) && !d.includes("Z") ? d.slice(0, 7) : diaSP(d).slice(0, 7); };
+const novoId = () => Math.random().toString(36).slice(2, 10);
+async function post(url, dados) {
+  const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: dados === undefined ? undefined : JSON.stringify(dados) });
+  return r.ok ? r.json() : null;
+}
+
+async function carregarGestao() {
+  const r = await fetch("/painel/api/gestao", { cache: "no-store" });
+  if (!r.ok) return;
+  const novo = await r.json();
+  if (!G) { P = novo.planner; G = novo; desenharSemana(); }
+  else { G.vendas = novo.vendas; G.anuncios = novo.anuncios; G.kiwifyUrl = novo.kiwifyUrl; }
+  preencherMeses(); desenharInicio(); desenharVendas();
+  if (!$("#gCorpo").children.length) desenharMetas();
+}
+
+function preencherMeses() {
+  const ms = new Set([mesAtual(), ...G.vendas.map((v) => mesDe(v.data)), ...G.anuncios.map((a) => a.data.slice(0, 7)), ...Object.keys(G.metas)]);
+  const lista = [...ms].sort().reverse();
+  for (const id of ["#vMes", "#gMes"]) {
+    const s = $(id), atual = s.value || mesAtual();
+    if (s.options.length !== lista.length) { s.innerHTML = lista.map((m) => `<option value="${m}">${nomeMes(m)}</option>`).join(""); s.value = atual; }
+  }
+}
+
+function resumoMes(mes) {
+  const vs = G.vendas.filter((v) => mesDe(v.data) === mes);
+  const ok = vs.filter((v) => v.status === "aprovada");
+  const fat = ok.reduce((s, v) => s + (v.valor || 0), 0);
+  const gasto = G.anuncios.filter((a) => a.data.slice(0, 7) === mes).reduce((s, a) => s + a.valor, 0);
+  const leads = D ? D.contatos.filter((c) => (c.primeiro || "").slice(0, 7) === mes).length : 0;
+  return { vs, ok, fat, gasto, leads, retorno: gasto ? fat / gasto : null, reemb: vs.filter((v) => v.status !== "aprovada").length };
+}
+
+function kpi(n, l, v = "") { return `<div class="cartao"><div class="n">${n}</div><div class="l">${l}</div>${v ? `<div class="v">${v}</div>` : ""}</div>`; }
+function barraMeta(rot, atual, meta, fmt) {
+  if (!meta) return "";
+  const p = Math.min(100, pct(atual, meta));
+  return `<div class="barra-meta ${atual >= meta ? "ok" : ""}"><div class="rot">${rot}<span><b>${fmt(atual)}</b> de ${fmt(meta)} · ${pct(atual, meta)}%</span></div><div class="barra"><i style="width:${p}%"></i></div></div>`;
+}
+const retornoTxt = (r) => r === null ? "—" : r.toLocaleString("pt-BR", { maximumFractionDigits: 1 }) + "x";
+
+function desenharInicio() {
+  if (!G) return;
+  const mes = mesAtual(), r = resumoMes(mes), meta = G.metas[mes] || {};
+  const hoje = hojeSP();
+  const tarefas = P.tarefas.filter((t) => t.dia === hoje);
+  $("#inicio").innerHTML = `
+    <p class="mt-sub" style="margin-top:0">Resumo de ${nomeMes(mes)}.</p>
+    <div class="kpis">
+      ${kpi(brl(r.fat), "Faturamento do mês", `${r.ok.length} venda${r.ok.length === 1 ? "" : "s"}`)}
+      ${kpi(brl(r.gasto), "Gasto em anúncio")}
+      ${kpi(retornoTxt(r.retorno), "Retorno do anúncio", r.retorno === null ? "lance o gasto em Vendas" : `cada R$ 1 voltou ${brl(r.retorno)}`)}
+      ${kpi(r.leads, "Leads do mês", "entraram pela automação")}
+    </div>
+    <div class="duas">
+      <div class="cartao"><h3>Metas de ${NOMES_MES[+mes.slice(5) - 1]}</h3>
+        ${barraMeta("Faturamento", r.fat, meta.faturamento, brl) + barraMeta("Vendas", r.ok.length, meta.vendas, nInt) + barraMeta("Leads", r.leads, meta.leads, nInt) || `<p class="dica">Nenhuma meta ainda. <a href="#" data-ir="metas">Definir metas do mês</a></p>`}
+        ${(meta.outras || []).map((o) => `<div class="check ${o.feito ? "feito" : ""}"><input type="checkbox" disabled ${o.feito ? "checked" : ""}><span>${esc(o.texto)}</span></div>`).join("")}
+      </div>
+      <div class="cartao"><h3>Hoje</h3>
+        ${tarefas.length ? tarefas.map((t) => `<label class="check ${t.feito ? "feito" : ""}"><input type="checkbox" data-t="${t.id}" ${t.feito ? "checked" : ""}><span>${esc(t.texto)}</span></label>`).join("") : `<p class="dica">Nada para hoje. <a href="#" data-ir="semana">Abrir minha semana</a></p>`}
+      </div>
+    </div>
+    <div class="cartao" style="margin-top:16px"><h3>Últimas vendas</h3>${listaVendas(G.vendas.slice().sort((a, b) => String(b.data).localeCompare(String(a.data))).slice(0, 6), false) || `<p class="dica">As vendas aparecem aqui assim que a Kiwify estiver conectada (aba Vendas e anúncios).</p>`}</div>`;
+  $("#inicio").querySelectorAll("[data-ir]").forEach((a) => a.onclick = (e) => { e.preventDefault(); irPara(a.dataset.ir); });
+  $("#inicio").querySelectorAll("[data-t]").forEach((c) => c.onchange = () => { const t = P.tarefas.find((x) => x.id === c.dataset.t); t.feito = c.checked; salvarPlanner(); desenharInicio(); });
+}
+
+const dataCurta = (d) => { const m = mesDe(d), dia = String(d).slice(8, 10); return `${dia}/${m.slice(5)}`; };
+function listaVendas(lista, comExcluir) {
+  if (!lista.length) return "";
+  return `<div class="lista-simples">${lista.map((v) => `<div>
+    <span class="dica" style="width:42px">${dataCurta(v.data)}</span>
+    <span class="grow"><b class="${v.status !== "aprovada" ? "reemb" : ""}">${esc(v.produto)}</b><span class="dica">${esc(v.nome || "")}${v.status !== "aprovada" ? " · " + v.status : ""}</span></span>
+    <span class="origem ${v.origem}">${v.origem === "kiwify" ? "Kiwify" : "manual"}</span>
+    <b class="${v.status !== "aprovada" ? "reemb" : ""}">${brl(v.valor)}</b>
+    ${comExcluir && v.origem === "manual" ? `<button class="x" data-xv="${v.id}" title="Excluir">×</button>` : comExcluir ? `<span style="width:24px"></span>` : ""}
+  </div>`).join("")}</div>`;
+}
+
+function desenharVendas() {
+  if (!G) return;
+  const mes = $("#vMes").value || mesAtual(), r = resumoMes(mes);
+  const prods = {};
+  for (const v of r.ok) { const p = (prods[v.produto] ||= { n: 0, fat: 0, gasto: 0 }); p.n++; p.fat += v.valor || 0; }
+  const ads = G.anuncios.filter((a) => a.data.slice(0, 7) === mes);
+  for (const a of ads) if (a.produto) (prods[a.produto] ||= { n: 0, fat: 0, gasto: 0 }).gasto += a.valor;
+  const nomesProd = [...new Set([...PRODUTOS, ...G.vendas.map((v) => v.produto)])];
+  $("#vCorpo").innerHTML = `
+    <div class="kpis">
+      ${kpi(brl(r.fat), "Faturamento", r.reemb ? `${r.reemb} reembolso${r.reemb === 1 ? "" : "s"} fora da conta` : "")}
+      ${kpi(r.ok.length, "Vendas", r.ok.length ? "ticket médio " + brl(r.fat / r.ok.length) : "")}
+      ${kpi(brl(r.gasto), "Gasto em anúncio")}
+      ${kpi(retornoTxt(r.retorno), "Retorno", r.gasto && r.ok.length ? "custo por venda " + brl(r.gasto / r.ok.length) : "")}
+    </div>
+    <div class="cartao" style="margin-bottom:16px"><h3>Por produto</h3>
+      ${Object.keys(prods).length ? `<div class="tabela"><table><thead><tr><th>Produto</th><th>Vendas</th><th>Faturamento</th><th>Anúncio</th><th>Retorno</th></tr></thead><tbody>
+        ${Object.entries(prods).sort((a, b) => b[1].fat - a[1].fat).map(([n, p]) => `<tr><td>${esc(n)}</td><td>${p.n}</td><td>${brl(p.fat)}</td><td>${p.gasto ? brl(p.gasto) : "—"}</td><td>${p.gasto ? retornoTxt(p.fat / p.gasto) : "—"}</td></tr>`).join("")}
+      </tbody></table></div>` : `<p class="dica">Nenhuma venda neste mês ainda.</p>`}
+    </div>
+    <div class="duas">
+      <div class="cartao"><h3>Vendas do mês</h3>
+        ${listaVendas(r.vs.slice().sort((a, b) => String(b.data).localeCompare(String(a.data))), true) || `<p class="dica">Nenhuma venda neste mês.</p>`}
+        <div class="dica" style="margin:14px 0 6px">Venda por fora da Kiwify (ex.: consultoria):</div>
+        <div class="miniform"><label>Produto<input id="vfProd" list="listaProd" placeholder="Consultoria"></label><label>Valor (R$)<input id="vfValor" inputmode="decimal" placeholder="500"></label><label>Data<input id="vfData" type="date" value="${hojeSP()}"></label><button class="sec" id="vfAdd">Adicionar</button></div>
+      </div>
+      <div class="cartao"><h3>Gasto com anúncio</h3>
+        ${ads.length ? `<div class="lista-simples">${ads.slice().sort((a, b) => b.data.localeCompare(a.data)).map((a) => `<div><span class="dica" style="width:42px">${dataCurta(a.data)}</span><span class="grow"><b>${esc(a.produto || "Geral")}</b>${a.nota ? `<span class="dica">${esc(a.nota)}</span>` : ""}</span><b>${brl(a.valor)}</b><button class="x" data-xa="${a.id}" title="Excluir">×</button></div>`).join("")}</div>` : `<p class="dica">Nenhum gasto lançado neste mês.</p>`}
+        <div class="dica" style="margin:14px 0 6px">Lance o valor gasto (pode ser por semana ou por campanha). Escolha o produto para ver o retorno de cada um.</div>
+        <div class="miniform"><label>Valor (R$)<input id="afValor" inputmode="decimal" placeholder="150"></label><label>Produto<input id="afProd" list="listaProd" placeholder="Geral"></label><label>Data<input id="afData" type="date" value="${hojeSP()}"></label><label>Nota<input id="afNota" placeholder="opcional"></label><button class="sec" id="afAdd">Lançar</button></div>
+      </div>
+    </div>
+    <datalist id="listaProd">${nomesProd.map((n) => `<option value="${esc(n)}">`).join("")}</datalist>
+    <div class="cartao" style="margin-top:16px"><h3>Conectar a Kiwify</h3>
+      ${G.kiwifyUrl ? `<div class="copiar"><input readonly value="${esc(G.kiwifyUrl)}" id="kwUrl"><button class="sec" id="kwCopiar">Copiar</button></div>
+      <ol class="passo-a-passo"><li>Na Kiwify, vá em <b>Apps</b> › <b>Webhooks</b> › <b>Criar webhook</b>.</li><li>Cole o endereço acima em <b>URL do webhook</b>.</li><li>Em produtos, escolha <b>todos</b>.</li><li>Marque os eventos <b>Compra aprovada</b>, <b>Compra reembolsada</b> e <b>Chargeback</b> e salve.</li></ol>
+      <p class="dica">Daí pra frente cada venda cai aqui sozinha. As vendas antigas você pode lançar à mão, se quiser o histórico.</p>` : `<p class="dica">Falta a variável BASE_URL no EasyPanel para mostrar o endereço.</p>`}
+    </div>`;
+  const v = (id) => $(id).value.trim();
+  $("#vfAdd").onclick = async () => { if (!v("#vfValor")) return; const r2 = await post("/painel/api/venda", { produto: v("#vfProd") || "Consultoria", valor: v("#vfValor"), data: v("#vfData") }); if (r2) { G.vendas.push(r2.venda); preencherMeses(); desenharVendas(); desenharInicio(); } };
+  $("#afAdd").onclick = async () => { if (!v("#afValor")) return; const r2 = await post("/painel/api/anuncio", { valor: v("#afValor"), produto: v("#afProd"), data: v("#afData"), nota: v("#afNota") }); if (r2) { G.anuncios.push(r2.anuncio); preencherMeses(); desenharVendas(); desenharInicio(); } };
+  $("#vCorpo").querySelectorAll("[data-xv]").forEach((b) => b.onclick = async () => { if (!confirm("Excluir esta venda?")) return; if (await post(`/painel/api/venda/${b.dataset.xv}/excluir`)) { G.vendas = G.vendas.filter((x) => x.id !== b.dataset.xv); desenharVendas(); desenharInicio(); } });
+  $("#vCorpo").querySelectorAll("[data-xa]").forEach((b) => b.onclick = async () => { if (!confirm("Excluir este gasto?")) return; if (await post(`/painel/api/anuncio/${b.dataset.xa}/excluir`)) { G.anuncios = G.anuncios.filter((x) => x.id !== b.dataset.xa); desenharVendas(); desenharInicio(); } });
+  const kc = $("#kwCopiar"); if (kc) kc.onclick = () => { navigator.clipboard.writeText($("#kwUrl").value); kc.textContent = "Copiado ✓"; };
+}
+$("#vMes").onchange = desenharVendas;
+
+let metaTimer = null;
+function desenharMetas() {
+  if (!G) return;
+  const mes = $("#gMes").value || mesAtual(), r = resumoMes(mes);
+  const meta = (G.metas[mes] ||= { faturamento: 0, vendas: 0, leads: 0, outras: [] });
+  $("#gCorpo").innerHTML = `
+    <div class="duas">
+      <div class="cartao"><h3>Números do mês</h3>
+        <div class="miniform" style="margin-bottom:16px">
+          <label>Faturamento (R$)<input data-m="faturamento" inputmode="decimal" value="${meta.faturamento || ""}" placeholder="5000"></label>
+          <label>Vendas<input data-m="vendas" inputmode="numeric" value="${meta.vendas || ""}" placeholder="80"></label>
+          <label>Leads<input data-m="leads" inputmode="numeric" value="${meta.leads || ""}" placeholder="300"></label>
+        </div>
+        <div id="gBarras"></div>
+      </div>
+      <div class="cartao"><h3>Outras metas</h3>
+        <div id="gOutras"></div>
+        <div class="miniform" style="margin-top:10px"><label><input id="gNova" placeholder="Ex.: postar 20 carrosséis"></label><button class="sec" id="gAdd">Adicionar</button></div>
+      </div>
+    </div>`;
+  const barras = () => { $("#gBarras").innerHTML = barraMeta("Faturamento", r.fat, meta.faturamento, brl) + barraMeta("Vendas", r.ok.length, meta.vendas, nInt) + barraMeta("Leads", r.leads, meta.leads, nInt) || `<p class="dica">Preencha os números acima para ver o progresso. Faturamento e vendas vêm da aba Vendas; leads, da automação.</p>`; };
+  const outras = () => {
+    $("#gOutras").innerHTML = meta.outras.map((o) => `<div class="check ${o.feito ? "feito" : ""}"><input type="checkbox" data-o="${o.id}" ${o.feito ? "checked" : ""}><span style="flex:1">${esc(o.texto)}</span><button class="x" data-xo="${o.id}">×</button></div>`).join("") || `<p class="dica">Metas que não são números, para ir riscando.</p>`;
+    $("#gOutras").querySelectorAll("[data-o]").forEach((c) => c.onchange = () => { meta.outras.find((o) => o.id === c.dataset.o).feito = c.checked; salvar(); outras(); });
+    $("#gOutras").querySelectorAll("[data-xo]").forEach((b) => b.onclick = () => { meta.outras = meta.outras.filter((o) => o.id !== b.dataset.xo); salvar(); outras(); });
+  };
+  const salvar = () => { clearTimeout(metaTimer); metaTimer = setTimeout(async () => { const ok = await post(`/painel/api/metas/${mes}`, meta); $(".salvoMeta").textContent = ok ? "Salvo ✓" : "Não salvou, tente de novo"; desenharInicio(); }, 600); };
+  $("#gCorpo").querySelectorAll("[data-m]").forEach((i) => i.oninput = () => { meta[i.dataset.m] = Number(i.value.replace(",", ".")) || 0; barras(); salvar(); });
+  const add = () => { const t = $("#gNova").value.trim(); if (!t) return; meta.outras.push({ id: novoId(), texto: t, feito: false }); $("#gNova").value = ""; salvar(); outras(); };
+  $("#gAdd").onclick = add; $("#gNova").onkeydown = (e) => e.key === "Enter" && add();
+  barras(); outras();
+}
+$("#gMes").onchange = desenharMetas;
+
+// semana
+let plannerTimer = null;
+function salvarPlanner() { clearTimeout(plannerTimer); plannerTimer = setTimeout(() => post("/painel/api/planner", P), 700); }
+let semanaInicio = segundaDe(hojeSP());
+function segundaDe(dia) { const d = new Date(dia + "T12:00:00"); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d.toLocaleDateString("sv-SE"); }
+function somarDias(dia, n) { const d = new Date(dia + "T12:00:00"); d.setDate(d.getDate() + n); return d.toLocaleDateString("sv-SE"); }
+const DIAS_SEM = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"];
+const MES_CURTO = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
+const diaMes = (d) => `${+d.slice(8)} ${MES_CURTO[+d.slice(5, 7) - 1]}`;
+let arrastando = null;
+
+function htmlTarefa(t) { return `<div class="tarefa ${t.feito ? "feito" : ""}" draggable="true" data-id="${t.id}"><input type="checkbox" ${t.feito ? "checked" : ""}><span>${esc(t.texto)}</span><button class="x" title="Apagar">×</button></div>`; }
+function ligarTarefas(box, lista) {
+  box.querySelectorAll(".tarefa").forEach((el) => {
+    const t = lista().find((x) => x.id === el.dataset.id);
+    el.querySelector("input").onchange = (e) => { t.feito = e.target.checked; salvarPlanner(); desenharSemana(); desenharInicio(); };
+    el.querySelector(".x").onclick = () => { removerItem(t.id); salvarPlanner(); desenharSemana(); desenharInicio(); };
+    el.ondragstart = () => { arrastando = t.id; };
+  });
+}
+function removerItem(id) { P.tarefas = P.tarefas.filter((x) => x.id !== id); P.ideias = P.ideias.filter((x) => x.id !== id); }
+function moverPara(id, dia) {
+  let t = P.tarefas.find((x) => x.id === id);
+  const ideia = P.ideias.find((x) => x.id === id);
+  if (ideia) { P.ideias = P.ideias.filter((x) => x.id !== id); t = { id, texto: ideia.texto, dia, feito: false }; P.tarefas.push(t); }
+  if (t) { t.dia = dia; salvarPlanner(); desenharSemana(); desenharInicio(); }
+}
+
+function desenharSemana() {
+  if (!P) return;
+  const hoje = hojeSP(), fim = somarDias(semanaInicio, 6);
+  $("#semNome").textContent = `${diaMes(semanaInicio)} – ${diaMes(fim)}`;
+  $("#ideias").innerHTML = P.ideias.map((i) => htmlTarefa({ ...i, feito: false })).join("");
+  $("#ideias").querySelectorAll(".tarefa").forEach((el) => { el.querySelector("input").remove(); el.querySelector(".x").onclick = () => { removerItem(el.dataset.id); salvarPlanner(); desenharSemana(); }; el.ondragstart = () => { arrastando = el.dataset.id; }; el.title = "Arraste para um dia"; });
+  $("#dias").innerHTML = DIAS_SEM.map((n, i) => {
+    const dia = somarDias(semanaInicio, i);
+    return `<div class="dia ${dia === hoje ? "hoje" : ""}" data-dia="${dia}"><div class="dia-topo"><span>${n}</span><span>${+dia.slice(8)}</span></div>
+      ${P.tarefas.filter((t) => t.dia === dia).map(htmlTarefa).join("")}
+      <input class="add-tarefa" placeholder="+ Adicionar"></div>`;
+  }).join("");
+  $("#dias").querySelectorAll(".dia").forEach((col) => {
+    ligarTarefas(col, () => P.tarefas);
+    col.ondragover = (e) => { e.preventDefault(); col.classList.add("alvo"); };
+    col.ondragleave = () => col.classList.remove("alvo");
+    col.ondrop = (e) => { e.preventDefault(); col.classList.remove("alvo"); if (arrastando) moverPara(arrastando, col.dataset.dia); arrastando = null; };
+    const inp = col.querySelector(".add-tarefa");
+    inp.onkeydown = (e) => { if (e.key !== "Enter" || !inp.value.trim()) return; P.tarefas.push({ id: novoId(), texto: inp.value.trim(), dia: col.dataset.dia, feito: false }); salvarPlanner(); desenharSemana(); desenharInicio(); $(`.dia[data-dia="${col.dataset.dia}"] .add-tarefa`).focus(); };
+  });
+  const pr = (P.prioridades[semanaInicio] ||= [{ texto: "", feito: false }, { texto: "", feito: false }, { texto: "", feito: false }]);
+  $("#prioridades").innerHTML = pr.map((p, i) => `<div class="check ${p.feito ? "feito" : ""}"><input type="checkbox" data-p="${i}" ${p.feito ? "checked" : ""}><input class="add-tarefa" data-pt="${i}" value="${esc(p.texto)}" placeholder="Prioridade ${i + 1}" style="${p.feito ? "text-decoration:line-through;color:#b9a9b1" : ""}"></div>`).join("");
+  $("#prioridades").querySelectorAll("[data-p]").forEach((c) => c.onchange = () => { pr[c.dataset.p].feito = c.checked; salvarPlanner(); desenharSemana(); });
+  $("#prioridades").querySelectorAll("[data-pt]").forEach((c) => c.oninput = () => { pr[c.dataset.pt].texto = c.value; salvarPlanner(); });
+  const dias = DIAS_SEM.map((_, i) => somarDias(semanaInicio, i));
+  $("#habitos").innerHTML = P.habitos.length ? `<table><thead><tr><th></th>${DIAS_SEM.map((d) => `<th>${d[0]}</th>`).join("")}<th></th></tr></thead><tbody>${P.habitos.map((h) => `<tr><td>${esc(h.nome)}</td>${dias.map((d) => `<td><input type="checkbox" data-h="${h.id}:${d}" ${P.habitosFeitos[h.id + ":" + d] ? "checked" : ""}></td>`).join("")}<td><button class="x" data-xh="${h.id}">×</button></td></tr>`).join("")}</tbody></table>` : `<p class="dica">Ex.: gravar 10 vídeos, beber 2 L de água, treinar.</p>`;
+  $("#habitos").querySelectorAll("[data-h]").forEach((c) => c.onchange = () => { if (c.checked) P.habitosFeitos[c.dataset.h] = true; else delete P.habitosFeitos[c.dataset.h]; salvarPlanner(); });
+  $("#habitos").querySelectorAll("[data-xh]").forEach((b) => b.onclick = () => { if (!confirm("Remover este hábito?")) return; P.habitos = P.habitos.filter((h) => h.id !== b.dataset.xh); salvarPlanner(); desenharSemana(); });
+}
+$("#semAnt").onclick = () => { semanaInicio = somarDias(semanaInicio, -7); desenharSemana(); };
+$("#semProx").onclick = () => { semanaInicio = somarDias(semanaInicio, 7); desenharSemana(); };
+$("#semHoje").onclick = () => { semanaInicio = segundaDe(hojeSP()); desenharSemana(); };
+const addIdeia = () => { const t = $("#novaIdeia").value.trim(); if (!t) return; P.ideias.unshift({ id: novoId(), texto: t }); $("#novaIdeia").value = ""; salvarPlanner(); desenharSemana(); };
+$("#addIdeia").onclick = addIdeia; $("#novaIdeia").onkeydown = (e) => e.key === "Enter" && addIdeia();
+const addHabito = () => { const t = $("#novoHabito").value.trim(); if (!t) return; P.habitos.push({ id: novoId(), nome: t }); $("#novoHabito").value = ""; salvarPlanner(); desenharSemana(); };
+$("#addHabito").onclick = addHabito; $("#novoHabito").onkeydown = (e) => e.key === "Enter" && addHabito();
+
+carregarGestao();
+setInterval(() => document.visibilityState === "visible" && carregarGestao(), 60000);
 carregar();
 setInterval(() => document.visibilityState === "visible" && carregar(), 30000);
 </script>

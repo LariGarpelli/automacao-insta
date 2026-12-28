@@ -596,6 +596,124 @@ setTimeout(() => {
 }, 60e3);
 setInterval(atualizarTodasMetricas, 12 * 3600e3);
 
+// ---------- vendas (Kiwify), anúncios, metas e planejador ----------
+// A Kiwify avisa cada venda no endereço /kiwify/<segredo> (o painel mostra o endereço pronto para colar).
+// O segredo sai da senha do painel, então não precisa criar variável nova no EasyPanel.
+const ARQ_VENDAS = path.join(DATA_DIR, "vendas.json");
+const ARQ_GESTAO = path.join(DATA_DIR, "gestao.json");
+let vendas = lerJson(ARQ_VENDAS, {}); // id -> venda
+let gestao = lerJson(ARQ_GESTAO, {});
+gestao.anuncios ||= []; // { id, data, valor, produto, nota }
+gestao.metas ||= {};    // "AAAA-MM" -> { faturamento, vendas, leads, outras: [{ id, texto, feito }] }
+gestao.planner ||= { tarefas: [], prioridades: {}, habitos: [], habitosFeitos: {}, ideias: [] };
+const salvarVendas = () => fs.writeFile(ARQ_VENDAS, JSON.stringify(vendas), () => {});
+const salvarGestao = () => fs.writeFile(ARQ_GESTAO, JSON.stringify(gestao), () => {});
+const segredoKiwify = () => (PAINEL_SENHA ? crypto.createHash("sha256").update("kiwify:" + PAINEL_SENHA).digest("hex").slice(0, 20) : "");
+
+// valores da Kiwify vêm em centavos (ex.: 6700 = R$ 67,00)
+function reais(v) {
+  if (v === undefined || v === null || v === "") return null;
+  const s = String(v).trim();
+  if (/^\d+$/.test(s)) return Number(s) / 100;
+  const n = Number(s.replace(",", "."));
+  return isNaN(n) ? null : n;
+}
+
+function tratarKiwify(p) {
+  const ev = String(p.webhook_event_type || p.trigger || p.event || "").toLowerCase();
+  const st = String(p.order_status || p.status || "").toLowerCase();
+  let status = null;
+  if (/refund|reembols/.test(ev + st)) status = "reembolsada";
+  else if (/charge.?back/.test(ev + st)) status = "chargeback";
+  else if (/approved|aprovad/.test(ev) || st === "paid" || st === "approved") status = "aprovada";
+  const id = String(p.order_id || p.order_ref || p.id || "");
+  if (!status || !id) return log(`kiwify: evento ignorado (${ev || st || "sem tipo"})`);
+  const pr = p.Product || p.product || {};
+  const cl = p.Customer || p.customer || {};
+  const cm = p.Commissions || p.commissions || {};
+  const antes = vendas[id] || {};
+  vendas[id] = {
+    id,
+    origem: "kiwify",
+    produto: pr.product_name || pr.name || antes.produto || "Produto",
+    valor: reais(cm.charge_amount) ?? reais(cm.product_base_price) ?? reais(p.amount) ?? antes.valor ?? 0,
+    liquido: reais(cm.my_commission) ?? antes.liquido ?? null,
+    status,
+    data: p.approved_date || p.created_at || antes.data || new Date().toISOString(),
+    nome: cl.full_name || cl.name || antes.nome || "",
+    email: cl.email || antes.email || "",
+    metodo: p.payment_method || antes.metodo || "",
+  };
+  salvarVendas();
+  log(`kiwify: venda ${status} · ${vendas[id].produto} · R$ ${vendas[id].valor}`);
+}
+
+
+function dadosGestao() {
+  return { vendas: Object.values(vendas), anuncios: gestao.anuncios, metas: gestao.metas, planner: gestao.planner, kiwifyUrl: BASE_URL && segredoKiwify() ? `${BASE_URL}/kiwify/${segredoKiwify()}` : "" };
+}
+
+const txtCurto = (v, max) => String(v ?? "").slice(0, max);
+const numero = (v) => { const n = Number(String(v ?? "").replace(",", ".")); return isFinite(n) && n >= 0 ? Math.round(n * 100) / 100 : 0; };
+
+async function rotasGestao(req, res, url) {
+  const corpo = async () => { try { return JSON.parse((await lerCorpo(req)).toString("utf8")); } catch { return {}; } };
+  if (req.method === "GET" && url.pathname === "/painel/api/gestao") return json(res, 200, dadosGestao());
+
+  if (req.method === "POST" && url.pathname === "/painel/api/venda") {
+    const b = await corpo();
+    const id = "m" + crypto.randomBytes(4).toString("hex");
+    vendas[id] = { id, origem: "manual", produto: txtCurto(b.produto, 60) || "Venda", valor: numero(b.valor), liquido: null, status: "aprovada", data: /^\d{4}-\d{2}-\d{2}$/.test(b.data) ? b.data + "T12:00:00" : new Date().toISOString(), nome: txtCurto(b.nome, 80), email: "" };
+    salvarVendas();
+    return json(res, 200, { ok: true, venda: vendas[id] });
+  }
+  const mv = url.pathname.match(/^\/painel\/api\/venda\/([\w-]+)\/excluir$/);
+  if (req.method === "POST" && mv && vendas[mv[1]]) {
+    delete vendas[mv[1]];
+    salvarVendas();
+    return json(res, 200, { ok: true });
+  }
+  if (req.method === "POST" && url.pathname === "/painel/api/anuncio") {
+    const b = await corpo();
+    const a = { id: "g" + crypto.randomBytes(4).toString("hex"), data: /^\d{4}-\d{2}-\d{2}$/.test(b.data) ? b.data : new Date().toISOString().slice(0, 10), valor: numero(b.valor), produto: txtCurto(b.produto, 60), nota: txtCurto(b.nota, 120) };
+    gestao.anuncios.push(a);
+    salvarGestao();
+    return json(res, 200, { ok: true, anuncio: a });
+  }
+  const ma = url.pathname.match(/^\/painel\/api\/anuncio\/([\w-]+)\/excluir$/);
+  if (req.method === "POST" && ma) {
+    gestao.anuncios = gestao.anuncios.filter((a) => a.id !== ma[1]);
+    salvarGestao();
+    return json(res, 200, { ok: true });
+  }
+  const mm = url.pathname.match(/^\/painel\/api\/metas\/(\d{4}-\d{2})$/);
+  if (req.method === "POST" && mm) {
+    const b = await corpo();
+    gestao.metas[mm[1]] = {
+      faturamento: numero(b.faturamento), vendas: Math.round(numero(b.vendas)), leads: Math.round(numero(b.leads)),
+      outras: (Array.isArray(b.outras) ? b.outras : []).slice(0, 30).map((o) => ({ id: txtCurto(o.id, 20) || crypto.randomBytes(3).toString("hex"), texto: txtCurto(o.texto, 140), feito: !!o.feito })).filter((o) => o.texto),
+    };
+    salvarGestao();
+    return json(res, 200, { ok: true, metas: gestao.metas[mm[1]] });
+  }
+  if (req.method === "POST" && url.pathname === "/painel/api/planner") {
+    const txt = (await lerCorpo(req)).toString("utf8");
+    if (txt.length > 800e3) return json(res, 413, { ok: false });
+    let b;
+    try { b = JSON.parse(txt); } catch { return json(res, 400, { ok: false }); }
+    gestao.planner = {
+      tarefas: (Array.isArray(b.tarefas) ? b.tarefas : []).slice(0, 3000).map((t) => ({ id: txtCurto(t.id, 20), texto: txtCurto(t.texto, 200), dia: /^\d{4}-\d{2}-\d{2}$/.test(t.dia) ? t.dia : null, feito: !!t.feito, hora: txtCurto(t.hora, 5) })).filter((t) => t.id && t.texto),
+      prioridades: Object.fromEntries(Object.entries(b.prioridades || {}).slice(-60).map(([k, v]) => [txtCurto(k, 10), (Array.isArray(v) ? v : []).slice(0, 3).map((x) => ({ texto: txtCurto(x && x.texto, 140), feito: !!(x && x.feito) }))])),
+      habitos: (Array.isArray(b.habitos) ? b.habitos : []).slice(0, 15).map((h) => ({ id: txtCurto(h.id, 20), nome: txtCurto(h.nome, 60) })).filter((h) => h.id && h.nome),
+      habitosFeitos: Object.fromEntries(Object.entries(b.habitosFeitos || {}).filter(([, v]) => v).slice(-6000).map(([k]) => [txtCurto(k, 40), true])),
+      ideias: (Array.isArray(b.ideias) ? b.ideias : []).slice(0, 300).map((i) => ({ id: txtCurto(i.id, 20), texto: txtCurto(i.texto, 300) })).filter((i) => i.id && i.texto),
+    };
+    salvarGestao();
+    return json(res, 200, { ok: true });
+  }
+  return null;
+}
+
 // ---------- painel ----------
 
 function autorizado(req) {
@@ -727,6 +845,7 @@ async function rotasPainel(req, res, url) {
     }
     return json(res, 200, { contas: saida, categorias });
   }
+  if (url.pathname.startsWith("/painel/api/") && (await rotasGestao(req, res, url)) !== null) return;
   const mm = url.pathname.match(/^\/painel\/api\/metricas\/(\d+)\/atualizar$/);
   if (req.method === "POST" && mm && contas[mm[1]]) {
     const m = metricas[mm[1]] || {};
@@ -811,6 +930,21 @@ const server = http.createServer(async (req, res) => {
       log("ERRO painel:", e.message);
       return json(res, 500, { ok: false });
     }
+  }
+
+  // vendas da Kiwify
+  if (req.method === "POST" && url.pathname.startsWith("/kiwify/")) {
+    const ok = segredoKiwify() && url.pathname === `/kiwify/${segredoKiwify()}`;
+    const corpo = await lerCorpo(req);
+    res.writeHead(ok ? 200 : 403);
+    res.end(ok ? "ok" : "");
+    if (!ok) return log("kiwify: endereço errado — ignorado");
+    try {
+      tratarKiwify(JSON.parse(corpo.toString("utf8")));
+    } catch (e) {
+      log(`kiwify: não consegui ler o aviso: ${e.message}`);
+    }
+    return;
   }
 
   if (req.method === "GET" && url.pathname === "/webhook") {
