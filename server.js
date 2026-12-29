@@ -645,6 +645,7 @@ function tratarKiwify(p) {
     metodo: p.payment_method || antes.metodo || "",
   };
   salvarVendas();
+  if (reais(cm.my_commission) === null) log(`kiwify: aviso sem valor líquido (campos de comissão: ${Object.keys(cm).join(", ") || "nenhum"})`);
   log(`kiwify: venda ${status} · ${vendas[id].produto} · R$ ${vendas[id].valor}`);
 }
 
@@ -653,6 +654,7 @@ function tratarKiwify(p) {
 // Usa a chave ANUNCIOS_TOKEN, se existir; senão tenta as chaves das Métricas (METRICAS_TOKEN_*).
 // Só leitura (ads_read). Nunca usa o token das automações de DM.
 gestao.meta ||= { dias: [], contas: [], erro: "", atualizado_em: "" };
+gestao.campanhaProduto ||= {}; // nome da campanha -> produto (escolhido no painel)
 let atualizandoAnuncios = false;
 function tokensAnuncios() {
   if ((process.env.ANUNCIOS_TOKEN || "").trim()) return [process.env.ANUNCIOS_TOKEN.trim().replace(/^["']|["']$/g, "")];
@@ -755,7 +757,7 @@ setInterval(() => {
 }, 60e3);
 
 function dadosGestao() {
-  return { vendas: Object.values(vendas), anuncios: gestao.anuncios, meta: { ...gestao.meta, atualizando: atualizandoAnuncios }, metas: gestao.metas, planner: gestao.planner, kiwifyUrl: BASE_URL && segredoKiwify() ? `${BASE_URL}/kiwify/${segredoKiwify()}` : "" };
+  return { campanhaProduto: gestao.campanhaProduto, vendas: Object.values(vendas), anuncios: gestao.anuncios, meta: { ...gestao.meta, atualizando: atualizandoAnuncios }, metas: gestao.metas, planner: gestao.planner, kiwifyUrl: BASE_URL && segredoKiwify() ? `${BASE_URL}/kiwify/${segredoKiwify()}` : "" };
 }
 
 const txtCurto = (v, max) => String(v ?? "").slice(0, max);
@@ -769,6 +771,15 @@ async function rotasGestao(req, res, url) {
     const t = new Date(gestao.meta.atualizado_em || gestao.meta.tentativa_em || 0).getTime();
     if (Date.now() - t < 10 * 60e3) return json(res, 200, { ok: false, motivo: "espere" });
     atualizarAnuncios();
+    return json(res, 200, { ok: true });
+  }
+  if (req.method === "POST" && url.pathname === "/painel/api/campanha-produto") {
+    const b = await corpo();
+    const nome = txtCurto(b.campanha, 200);
+    if (!nome) return json(res, 400, { ok: false });
+    if (b.produto) gestao.campanhaProduto[nome] = txtCurto(b.produto, 80);
+    else delete gestao.campanhaProduto[nome];
+    salvarGestao();
     return json(res, 200, { ok: true });
   }
   if (req.method === "POST" && url.pathname === "/painel/api/venda") {
