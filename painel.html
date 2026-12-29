@@ -759,7 +759,6 @@ function desenharInicio() {
       ${kpi(brl(r.fat), "Faturamento líquido", `${r.ok.length} venda${r.ok.length === 1 ? "" : "s"} · já sem as taxas`)}
       ${kpi(brl(r.gasto), "Gasto em anúncio")}
       ${kpiLucro(r)}
-      ${kpi(retornoTxt(r.retorno), "Retorno do anúncio", r.retorno === null ? "lance o gasto em Vendas" : `cada R$ 1 voltou ${brl(r.retorno)}`)}
       ${kpi(r.leads, "Leads do mês", "pela automação do @larigarpelli")}
     </div>
     <div class="duas">
