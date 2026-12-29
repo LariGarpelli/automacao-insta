@@ -654,7 +654,8 @@ function tratarKiwify(p) {
 // Usa a chave ANUNCIOS_TOKEN, se existir; senão tenta as chaves das Métricas (METRICAS_TOKEN_*).
 // Só leitura (ads_read). Nunca usa o token das automações de DM.
 gestao.meta ||= { dias: [], contas: [], erro: "", atualizado_em: "" };
-gestao.campanhaProduto ||= {}; // nome da campanha -> produto (escolhido no painel)
+gestao.campanhaProduto ||= {};
+if (gestao.impostoAnuncio === undefined) gestao.impostoAnuncio = 12.15; // % que a Meta cobra de imposto em cima do anúncio no Brasil // nome da campanha -> produto (escolhido no painel)
 let atualizandoAnuncios = false;
 function tokensAnuncios() {
   if ((process.env.ANUNCIOS_TOKEN || "").trim()) return [process.env.ANUNCIOS_TOKEN.trim().replace(/^["']|["']$/g, "")];
@@ -757,7 +758,7 @@ setInterval(() => {
 }, 60e3);
 
 function dadosGestao() {
-  return { campanhaProduto: gestao.campanhaProduto, vendas: Object.values(vendas), anuncios: gestao.anuncios, meta: { ...gestao.meta, atualizando: atualizandoAnuncios }, metas: gestao.metas, planner: gestao.planner, kiwifyUrl: BASE_URL && segredoKiwify() ? `${BASE_URL}/kiwify/${segredoKiwify()}` : "" };
+  return { impostoAnuncio: gestao.impostoAnuncio, campanhaProduto: gestao.campanhaProduto, vendas: Object.values(vendas), anuncios: gestao.anuncios, meta: { ...gestao.meta, atualizando: atualizandoAnuncios }, metas: gestao.metas, planner: gestao.planner, kiwifyUrl: BASE_URL && segredoKiwify() ? `${BASE_URL}/kiwify/${segredoKiwify()}` : "" };
 }
 
 const txtCurto = (v, max) => String(v ?? "").slice(0, max);
@@ -772,6 +773,37 @@ async function rotasGestao(req, res, url) {
     if (Date.now() - t < 10 * 60e3) return json(res, 200, { ok: false, motivo: "espere" });
     atualizarAnuncios();
     return json(res, 200, { ok: true });
+  }
+  if (req.method === "POST" && url.pathname === "/painel/api/imposto") {
+    const b = await corpo();
+    gestao.impostoAnuncio = Math.min(50, numero(b.impostoAnuncio));
+    salvarGestao();
+    return json(res, 200, { ok: true });
+  }
+  // vendas antigas, vindas da planilha exportada da Kiwify
+  if (req.method === "POST" && url.pathname === "/painel/api/vendas/importar") {
+    const b = await corpo();
+    let novas = 0, atualizadas = 0;
+    for (const v of (Array.isArray(b.vendas) ? b.vendas : []).slice(0, 10000)) {
+      const id = txtCurto(v.id, 80) || "i" + crypto.createHash("sha1").update([v.produto, v.data, v.email, v.valor].join("|")).digest("hex").slice(0, 12);
+      if (!["aprovada", "reembolsada", "chargeback"].includes(v.status)) continue;
+      const antes = vendas[id];
+      vendas[id] = {
+        id, origem: antes ? antes.origem : "kiwify",
+        produto: txtCurto(v.produto, 80) || (antes && antes.produto) || "Produto",
+        valor: numero(v.valor) || (antes && antes.valor) || 0,
+        liquido: v.liquido !== null && v.liquido !== undefined && v.liquido !== "" ? numero(v.liquido) : antes ? antes.liquido : null,
+        status: v.status,
+        data: /^\d{4}-\d{2}-\d{2}/.test(v.data) ? txtCurto(v.data, 16) : (antes && antes.data) || new Date().toISOString(),
+        nome: txtCurto(v.nome, 80) || (antes && antes.nome) || "",
+        email: txtCurto(v.email, 120) || (antes && antes.email) || "",
+        metodo: (antes && antes.metodo) || "",
+      };
+      antes ? atualizadas++ : novas++;
+    }
+    salvarVendas();
+    log(`vendas importadas da planilha: ${novas} novas, ${atualizadas} atualizadas`);
+    return json(res, 200, { ok: true, novas, atualizadas, vendas: Object.values(vendas) });
   }
   if (req.method === "POST" && url.pathname === "/painel/api/campanha-produto") {
     const b = await corpo();
@@ -858,7 +890,8 @@ function pedirSenha(res) {
 function lerCorpo(req) {
   return new Promise((ok, erro) => {
     const partes = [];
-    req.on("data", (p) => partes.push(p));
+    let total = 0;
+    req.on("data", (p) => { total += p.length; if (total > 8e6) return req.destroy(); partes.push(p); });
     req.on("end", () => ok(Buffer.concat(partes)));
     req.on("error", erro);
   });
@@ -954,6 +987,10 @@ async function rotasPainel(req, res, url) {
   if (req.method === "GET" && (url.pathname === "/painel" || url.pathname === "/painel/")) {
     res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
     return res.end(fs.readFileSync(path.join(__dirname, "painel.html")));
+  }
+  if (req.method === "GET" && url.pathname === "/painel/xlsx.js") {
+    res.writeHead(200, { "Content-Type": "application/javascript; charset=utf-8", "Cache-Control": "public, max-age=604800" });
+    return res.end(fs.readFileSync(path.join(__dirname, "xlsx.full.min.js")));
   }
   if (req.method === "GET" && url.pathname === "/painel/api/dados") {
     const tokens = {};

@@ -680,6 +680,8 @@ const hojeSP = () => new Date().toLocaleDateString("sv-SE", { timeZone: "America
 const mesAtual = () => hojeSP().slice(0, 7);
 const mesDe = (d) => { d = String(d || ""); return /^\d{4}-\d{2}/.test(d) && !d.includes("Z") ? d.slice(0, 7) : diaSP(d).slice(0, 7); };
 const diaSP2 = (d) => { d = String(d || ""); return /^\d{4}-\d{2}-\d{2}/.test(d) && !d.includes("Z") ? d.slice(0, 10) : diaSP(d); };
+const fatorImposto = () => 1 + (Number(G && G.impostoAnuncio) || 0) / 100;
+const gastoCI = (x) => x.gasto * fatorImposto(); // gasto da Meta já com o imposto
 const liquido = (v) => (v.liquido !== null && v.liquido !== undefined ? v.liquido : v.valor) || 0;
 const CONTA_LEADS = "17841407543116416"; // leads contam só do @larigarpelli
 const simplesTxt = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
@@ -710,7 +712,7 @@ async function carregarGestao() {
   if (!r.ok) return;
   const novo = await r.json();
   if (!G) { P = novo.planner; G = novo; desenharSemana(); }
-  else { G.vendas = novo.vendas; G.anuncios = novo.anuncios; G.kiwifyUrl = novo.kiwifyUrl; G.meta = novo.meta; G.campanhaProduto = novo.campanhaProduto; }
+  else { G.vendas = novo.vendas; G.anuncios = novo.anuncios; G.kiwifyUrl = novo.kiwifyUrl; G.meta = novo.meta; G.campanhaProduto = novo.campanhaProduto; G.impostoAnuncio = novo.impostoAnuncio; }
   preencherMeses(); desenharInicio(); desenharVendas();
   if (!$("#gCorpo").children.length) desenharMetas();
 }
@@ -728,7 +730,7 @@ function resumoMes(mes) {
   const vs = G.vendas.filter((v) => mesDe(v.data) === mes);
   const ok = vs.filter((v) => v.status === "aprovada");
   const fat = ok.reduce((s, v) => s + liquido(v), 0);
-  const gastoMeta = ((G.meta && G.meta.dias) || []).filter((x) => x.data.slice(0, 7) === mes).reduce((s, x) => s + x.gasto, 0);
+  const gastoMeta = ((G.meta && G.meta.dias) || []).filter((x) => x.data.slice(0, 7) === mes).reduce((s, x) => s + gastoCI(x), 0);
   const gasto = G.anuncios.filter((a) => a.data.slice(0, 7) === mes).reduce((s, a) => s + a.valor, 0) + gastoMeta;
   const leads = D ? D.contatos.filter((c) => c.conta === CONTA_LEADS && (c.primeiro || "").slice(0, 7) === mes).length : 0;
   return { vs, ok, fat, gasto, gastoMeta, leads, lucro: fat - gasto, retorno: gasto ? fat / gasto : null, reemb: vs.filter((v) => v.status !== "aprovada").length };
@@ -798,14 +800,14 @@ function desenharVendas() {
   const diasMeta = ((G.meta && G.meta.dias) || []).filter((x) => x.data.slice(0, 7) === mes);
   const camps = {};
   for (const x of diasMeta) {
-    const c = (camps[x.campanha] ||= { gasto: 0, produto: "" }); c.gasto += x.gasto;
+    const c = (camps[x.campanha] ||= { gasto: 0, produto: "" }); c.gasto += gastoCI(x);
     if (!c.produto) { const p1 = produtoDaCampanha(x.campanha, [...new Set(G.vendas.map((v) => v.produto))]); c.produto = p1 === "" ? produtoDaCampanha(x.campanha, PRODUTOS) || "" : p1 || ""; }
   }
   for (const c of Object.values(camps)) if (c.produto) (prods[c.produto] ||= { n: 0, fat: 0, gasto: 0 }).gasto += c.gasto;
   // gráfico por dia
   const ultimoDia = new Date(+mes.slice(0, 4), +mes.slice(5, 7), 0).getDate();
   const porDia = Array.from({ length: ultimoDia }, (_, i) => ({ d: i + 1, gasto: 0, fat: 0 }));
-  for (const x of diasMeta) porDia[+x.data.slice(8, 10) - 1].gasto += x.gasto;
+  for (const x of diasMeta) porDia[+x.data.slice(8, 10) - 1].gasto += gastoCI(x);
   for (const a of ads) porDia[+a.data.slice(8, 10) - 1].gasto += a.valor;
   for (const v of r.ok) { const dd = +String(diaSP2(v.data)).slice(8, 10); if (porDia[dd - 1]) porDia[dd - 1].fat += liquido(v); }
   const topo = Math.max(1, ...porDia.map((p) => Math.max(p.gasto, p.fat)));
@@ -819,12 +821,13 @@ function desenharVendas() {
     <div class="kpis">
       ${kpi(brl(r.fat), "Faturamento líquido", (r.reemb ? `${r.reemb} reembolso${r.reemb === 1 ? "" : "s"} fora da conta · ` : "") + "já sem as taxas")}
       ${kpi(r.ok.length, "Vendas", r.ok.length ? "ticket médio " + brl(r.fat / r.ok.length) : "")}
-      ${kpi(brl(r.gasto), "Gasto em anúncio", r.gastoMeta ? `${brl(r.gastoMeta)} na Meta` : "")}
+      ${kpi(brl(r.gasto), "Gasto em anúncio", r.gastoMeta ? `${brl(r.gastoMeta)} na Meta, com ${String(G.impostoAnuncio).replace(".", ",")}% de imposto` : "")}
       ${kpiLucro(r)}
       ${kpi(retornoTxt(r.retorno), "Retorno", r.gasto && r.ok.length ? "custo por venda " + brl(r.gasto / r.ok.length) : "")}
     </div>
     <div class="cartao" style="margin-bottom:16px"><div class="perfil"><h3 style="margin:0">Dia a dia</h3><button class="sec" id="adsAtualizar">Atualizar anúncios agora</button></div>
       <div style="margin-bottom:10px">${statusMeta}</div>
+      <div class="lembrete-linha" style="margin-bottom:12px;font-size:13px;color:var(--suave)">Imposto que a Meta cobra em cima do anúncio: <input type="number" id="impAds" step="0.01" min="0" max="50" value="${G.impostoAnuncio ?? 12.15}" style="width:80px"> % <span class="dica">(confira na fatura: valor cobrado ÷ gasto)</span></div>
       <div class="mt-legenda"><span><i style="background:var(--ouro)"></i>Gasto em anúncio</span><span><i style="background:var(--magenta)"></i>Vendas</span></div>
       <div class="mt-ritmo" style="height:150px;gap:4px">${porDia.map((p) => `<div style="flex:1;display:flex;gap:1px;align-items:flex-end;height:100%" title="dia ${p.d}: gasto ${brl(p.gasto)} · vendas ${brl(p.fat)}"><i style="flex:1;height:${Math.max(p.gasto ? 2 : 0, (p.gasto / topo) * 100)}%;background:var(--ouro);border-radius:3px 3px 0 0"></i><i style="flex:1;height:${Math.max(p.fat ? 2 : 0, (p.fat / topo) * 100)}%;background:var(--magenta);border-radius:3px 3px 0 0"></i></div>`).join("")}</div>
       <div class="mt-eixo"><span>1</span><span>${Math.ceil(ultimoDia / 2)}</span><span>${ultimoDia}</span></div>
@@ -848,6 +851,11 @@ function desenharVendas() {
       </div>
     </div>
     <datalist id="listaProd">${nomesProd.map((n) => `<option value="${esc(n)}">`).join("")}</datalist>
+    <div class="cartao" style="margin-top:16px"><h3>Trazer vendas antigas da Kiwify</h3>
+      <ol class="passo-a-passo" style="margin-top:0"><li>Na Kiwify, vá em <b>Vendas</b>, escolha o período (desde que começou o anúncio, ou mais) e clique em <b>Exportar</b>.</li><li>Baixe o arquivo (CSV ou Excel) e escolha ele aqui embaixo.</li><li>Confira o que o painel entendeu e clique em <b>Importar</b>. Venda repetida não duplica.</li></ol>
+      <div class="miniform" style="margin-top:12px"><label><input type="file" id="impArq" accept=".csv,.xlsx,.xls,text/csv"></label></div>
+      <div id="impPrevia"></div>
+    </div>
     <div class="cartao" style="margin-top:16px"><h3>Conectar a Kiwify</h3>
       ${G.kiwifyUrl ? `<div class="copiar"><input readonly value="${esc(G.kiwifyUrl)}" id="kwUrl"><button class="sec" id="kwCopiar">Copiar</button></div>
       <ol class="passo-a-passo"><li>Na Kiwify, vá em <b>Apps</b> › <b>Webhooks</b> › <b>Criar webhook</b>.</li><li>Cole o endereço acima em <b>URL do webhook</b>.</li><li>Em produtos, escolha <b>todos</b>.</li><li>Marque os eventos <b>Compra aprovada</b>, <b>Compra reembolsada</b> e <b>Chargeback</b> e salve.</li></ol>
@@ -864,12 +872,15 @@ function desenharVendas() {
     await post("/painel/api/campanha-produto", { campanha: sel.dataset.camp, produto: sel.value });
     desenharVendas(); desenharInicio();
   });
+  $("#impAds").onchange = async () => { G.impostoAnuncio = Number($("#impAds").value) || 0; await post("/painel/api/imposto", { impostoAnuncio: G.impostoAnuncio }); desenharVendas(); desenharInicio(); };
+  $("#impArq").onchange = () => lerPlanilha($("#impArq").files[0]);
   $("#adsAtualizar").onclick = async () => {
     const b = $("#adsAtualizar"); b.disabled = true;
     const r3 = await post("/painel/api/anuncios/atualizar");
     if (r3 && r3.ok) { b.textContent = "Lendo…"; setTimeout(carregarGestao, 15000); setTimeout(carregarGestao, 45000); }
     else { b.textContent = "Já atualizou há pouco"; }
   };
+  if (typeof IMP !== "undefined" && IMP) desenharPrevia();
   const kc = $("#kwCopiar"); if (kc) kc.onclick = () => { navigator.clipboard.writeText($("#kwUrl").value); kc.textContent = "Copiado ✓"; };
 }
 $("#vMes").onchange = desenharVendas;
@@ -973,6 +984,98 @@ $("#addIdeia").onclick = addIdeia; $("#novaIdeia").onkeydown = (e) => e.key === 
 const addHabito = () => { const t = $("#novoHabito").value.trim(); if (!t) return; P.habitos.push({ id: novoId(), nome: t }); $("#novoHabito").value = ""; salvarPlanner(); desenharSemana(); };
 $("#addHabito").onclick = addHabito; $("#novoHabito").onkeydown = (e) => e.key === "Enter" && addHabito();
 
+
+// ---------- importar planilha da Kiwify ----------
+function carregarXlsx() {
+  if (window.XLSX) return Promise.resolve();
+  return new Promise((ok, erro) => { const sc = document.createElement("script"); sc.src = "/painel/xlsx.js"; sc.onload = ok; sc.onerror = erro; document.head.appendChild(sc); });
+}
+const CAMPOS_IMP = [
+  ["id", "ID da venda", /^(id|id da venda|id do pedido|pedido|codigo|codigo da venda|order|referencia|transacao)/],
+  ["produto", "Produto", /produto|product|oferta/],
+  ["status", "Status", /status|situacao/],
+  ["liquido", "Valor líquido", /liquid|comissao|recebid|net|voce recebe|seu ganho/],
+  ["valor", "Valor pago", /^(valor|total|preco|valor total|valor da venda|valor pago|amount)/],
+  ["data", "Data", /aprovac|aprovad|data|criad|date/],
+  ["nome", "Cliente", /cliente|comprador|^nome/],
+  ["email", "E-mail", /e.?mail/],
+];
+let IMP = null;
+function dinheiro(v) {
+  if (typeof v === "number") return v;
+  let t = String(v || "").replace(/[^\d,.\-]/g, "");
+  if (!t) return null;
+  if (t.includes(",") && t.lastIndexOf(",") > t.lastIndexOf(".")) t = t.replace(/\./g, "").replace(",", ".");
+  else t = t.replace(/,/g, "");
+  const n = Number(t); return isNaN(n) ? null : n;
+}
+function dataImp(v) {
+  if (typeof v === "number") { const d = new Date(Math.round((v - 25569) * 864e5)); return d.toISOString().slice(0, 16).replace("T", " "); }
+  const t = String(v || "").trim();
+  let m = t.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:[ ,T]+(\d{1,2}):(\d{2}))?/);
+  if (m) return `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")} ${(m[4] || "12").padStart(2, "0")}:${m[5] || "00"}`;
+  m = t.match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2}))?/);
+  if (m) return `${m[1]}-${m[2]}-${m[3]} ${m[4] || "12"}:${m[5] || "00"}`;
+  return "";
+}
+function statusImp(v) {
+  const t = simplesTxt(v);
+  if (/reemb|refund|estorn/.test(t)) return "reembolsada";
+  if (/charge/.test(t)) return "chargeback";
+  if (/pag|aprov|paid|conclu|complet|approved/.test(t)) return "aprovada";
+  return "";
+}
+async function lerPlanilha(arq) {
+  if (!arq) return;
+  $("#impPrevia").innerHTML = `<p class="dica">Lendo a planilha…</p>`;
+  try {
+    await carregarXlsx();
+    const buf = await arq.arrayBuffer();
+    let wb;
+    if (/\.(csv|txt)$/i.test(arq.name) || (arq.type || "").includes("csv")) {
+      // CSV: lê como texto em UTF-8 (ou no formato antigo do Excel, se os acentos quebrarem)
+      let txt = new TextDecoder("utf-8").decode(buf);
+      if (txt.includes("\uFFFD")) txt = new TextDecoder("windows-1252").decode(buf);
+      wb = XLSX.read(txt.replace(/^\uFEFF/, ""), { type: "string", raw: true });
+    } else wb = XLSX.read(buf, { type: "array" });
+    const linhas = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: "", raw: true });
+    if (!linhas.length) throw new Error("planilha vazia");
+    const cols = Object.keys(linhas[0]);
+    const mapa = {};
+    for (const [k, , re] of CAMPOS_IMP) mapa[k] = cols.find((c) => re.test(simplesTxt(c)) && !Object.values(mapa).includes(c)) || "";
+    IMP = { linhas, cols, mapa };
+    desenharPrevia();
+  } catch (e) { $("#impPrevia").innerHTML = `<div class="aviso">Não consegui ler esse arquivo${e && e.message ? " (" + esc(e.message) + ")" : ""}. Tente exportar em CSV ou me manda um print.</div>`; }
+}
+function vendasDaPlanilha() {
+  const g = (l, k) => (IMP.mapa[k] ? l[IMP.mapa[k]] : "");
+  return IMP.linhas.map((l) => ({
+    id: String(g(l, "id") || "").trim(), produto: String(g(l, "produto") || "").trim(),
+    status: IMP.mapa.status ? statusImp(g(l, "status")) : "aprovada",
+    valor: dinheiro(g(l, "valor")), liquido: IMP.mapa.liquido ? dinheiro(g(l, "liquido")) : null,
+    data: dataImp(g(l, "data")), nome: String(g(l, "nome") || "").trim(), email: String(g(l, "email") || "").trim(),
+  }));
+}
+function desenharPrevia() {
+  const vs = vendasDaPlanilha();
+  const ok = vs.filter((v) => v.status === "aprovada");
+  const datas = ok.map((v) => v.data).filter(Boolean).sort();
+  $("#impPrevia").innerHTML = `
+    <div class="tabela" style="margin-top:12px"><table><thead><tr><th>O painel precisa de</th><th>Coluna da sua planilha</th><th>Exemplo</th></tr></thead><tbody>
+      ${CAMPOS_IMP.map(([k, rot]) => `<tr><td>${rot}</td><td><select class="campProd" data-mapa="${k}"><option value="">— nenhuma —</option>${IMP.cols.map((c) => `<option ${IMP.mapa[k] === c ? "selected" : ""}>${esc(c)}</option>`).join("")}</select></td><td class="dica">${esc(String(IMP.mapa[k] ? IMP.linhas[0][IMP.mapa[k]] : "").slice(0, 40))}</td></tr>`).join("")}
+    </tbody></table></div>
+    <p style="font-size:14px;margin:12px 0">${IMP.linhas.length} linhas na planilha · <b>${ok.length} vendas aprovadas</b>${datas.length ? ` de ${dataCurta(datas[0])} a ${dataCurta(datas[datas.length - 1])}` : ""} · líquido ${brl(ok.reduce((s, v) => s + (v.liquido ?? v.valor ?? 0), 0))}
+    ${!IMP.mapa.liquido ? `<br><span class="dica">Sem coluna de valor líquido: vai usar o valor pago.</span>` : ""}${!IMP.mapa.data ? `<br><span class="dica" style="color:#c33">Escolha a coluna de data.</span>` : ""}</p>
+    <button class="pri" id="impBotao" ${!ok.length || !IMP.mapa.data ? "disabled" : ""}>Importar ${ok.length} vendas</button>`;
+  $("#impPrevia").querySelectorAll("[data-mapa]").forEach((s) => s.onchange = () => { IMP.mapa[s.dataset.mapa] = s.value; desenharPrevia(); });
+  $("#impBotao").onclick = async () => {
+    $("#impBotao").disabled = true; $("#impBotao").textContent = "Importando…";
+    const r = await post("/painel/api/vendas/importar", { vendas: vendasDaPlanilha() });
+    if (!r) { $("#impBotao").textContent = "Não deu, tente de novo"; $("#impBotao").disabled = false; return; }
+    G.vendas = r.vendas; IMP = null; preencherMeses(); desenharVendas(); desenharInicio();
+    $("#impPrevia").innerHTML = `<p style="color:var(--ok);font-weight:600">Pronto: ${r.novas} vendas novas e ${r.atualizadas} atualizadas.</p>`;
+  };
+}
 carregarGestao();
 setInterval(() => document.visibilityState === "visible" && carregarGestao(), 60000);
 carregar();
