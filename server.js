@@ -655,6 +655,7 @@ function tratarKiwify(p) {
 gestao.meta ||= { dias: [], contas: [], erro: "", atualizado_em: "" };
 let atualizandoAnuncios = false;
 function tokensAnuncios() {
+  if ((process.env.ANUNCIOS_TOKEN || "").trim()) return [process.env.ANUNCIOS_TOKEN.trim().replace(/^["']|["']$/g, "")];
   const lista = [process.env.ANUNCIOS_TOKEN, ...Object.entries(process.env).filter(([k]) => k.startsWith("METRICAS_TOKEN_")).map(([, v]) => v)];
   return [...new Set(lista.map((t) => (t || "").trim().replace(/^["']|["']$/g, "")).filter((t) => t && !t.startsWith("IG")))];
 }
@@ -680,7 +681,19 @@ async function atualizarAnuncios() {
           contas = [c];
           throw { pronto: true };
         }
-        const r = await apiMetricas(token, `/me/adaccounts?fields=account_id,name,account_status,currency&limit=50`);
+        // usuário comum: /me/adaccounts · usuário do sistema: /me/assigned_ad_accounts
+        let r;
+        try {
+          r = await apiMetricas(token, `/me/adaccounts?fields=account_id,name,account_status,currency&limit=50`);
+          if (!(r.data || []).length) throw new Error("vazio");
+        } catch (e1) {
+          try {
+            r = await apiMetricas(token, `/me/assigned_ad_accounts?fields=account_id,name,account_status,currency&limit=50`);
+          } catch (e2) {
+            log(`anúncios: /me/adaccounts → ${e1.message.slice(0, 150)} · /me/assigned_ad_accounts → ${e2.message.slice(0, 150)}`);
+            throw e1.message === "vazio" ? e2 : e1;
+          }
+        }
         contas = (r.data || []).filter((c) => c.account_status === 1 || c.account_status === 9);
         const escolhida = (process.env.ANUNCIOS_CONTA || "").replace(/\D/g, "");
         if (escolhida) contas = contas.filter((c) => c.account_id === escolhida);
