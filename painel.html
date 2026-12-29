@@ -996,7 +996,7 @@ const CAMPOS_IMP = [
   ["status", "Status", /status|situacao/],
   ["liquido", "Valor líquido", /liquid|recebid|voce recebe|seu ganho/],
   ["valor", "Valor pago", /^(valor|total|preco|valor total|valor da venda|valor pago|amount)/],
-  ["data", "Data", /aprovac|aprovad|data|criad|date/],
+  ["data", "Data", /^(data|date)(?!.*(liberac|deposit|atualiz|estimad))/],
   ["nome", "Cliente", /cliente|comprador|^nome/],
   ["email", "E-mail", /e.?mail/],
 ];
@@ -1043,14 +1043,18 @@ async function lerPlanilha(arq) {
     const cols = Object.keys(linhas[0]);
     const mapa = {};
     // valor líquido: primeiro a coluna que diz "líquido"; só depois as de comissão
+    mapa.status = cols.find((c) => simplesTxt(c) === "status") || "";
     for (const re of [/liquid/, /voce recebe|seu ganho|recebid/, /comissao do produtor|minha comissao|sua comissao/]) { if (!mapa.liquido) mapa.liquido = cols.find((c) => re.test(simplesTxt(c))) || ""; }
+    // data: a da aprovação ou da criação da venda (nunca a de liberação/depósito do dinheiro)
+    for (const re of [/data.*aprovac|aprovad/, /data.*criac|criad/, /^data da venda|^data$/]) { if (!mapa.data) mapa.data = cols.find((c) => re.test(simplesTxt(c)) && !/liberac|deposit|atualiz|estimad/.test(simplesTxt(c))) || ""; }
     for (const [k, , re] of CAMPOS_IMP) if (!mapa[k]) mapa[k] = cols.find((c) => re.test(simplesTxt(c)) && !Object.values(mapa).includes(c)) || "";
     IMP = { linhas, cols, mapa };
     desenharPrevia();
   } catch (e) { $("#impPrevia").innerHTML = `<div class="aviso">Não consegui ler esse arquivo${e && e.message ? " (" + esc(e.message) + ")" : ""}. Tente exportar em CSV ou me manda um print.</div>`; }
 }
 function vendasDaPlanilha() {
-  const g = (l, k) => (IMP.mapa[k] ? l[IMP.mapa[k]] : "");
+  // o Excel/Kiwify às vezes põe um apóstrofo na frente de textos que começam com + ou =
+  const g = (l, k) => { const v = IMP.mapa[k] ? l[IMP.mapa[k]] : ""; return typeof v === "string" ? v.replace(/^'(?=[+=\-@])/, "") : v; };
   return IMP.linhas.map((l) => ({
     id: String(g(l, "id") || "").trim(), produto: String(g(l, "produto") || "").trim(),
     status: IMP.mapa.status ? statusImp(g(l, "status")) : "aprovada",

@@ -610,6 +610,7 @@ const salvarVendas = () => fs.writeFile(ARQ_VENDAS, JSON.stringify(vendas), () =
 const salvarGestao = () => fs.writeFile(ARQ_GESTAO, JSON.stringify(gestao), () => {});
 const segredoKiwify = () => (PAINEL_SENHA ? crypto.createHash("sha256").update("kiwify:" + PAINEL_SENHA).digest("hex").slice(0, 20) : "");
 
+const simples = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
 // valores da Kiwify vêm em centavos (ex.: 6700 = R$ 67,00)
 function reais(v) {
   if (v === undefined || v === null || v === "") return null;
@@ -626,7 +627,9 @@ function tratarKiwify(p) {
   if (/refund|reembols/.test(ev + st)) status = "reembolsada";
   else if (/charge.?back/.test(ev + st)) status = "chargeback";
   else if (/approved|aprovad/.test(ev) || st === "paid" || st === "approved") status = "aprovada";
-  const id = String(p.order_id || p.order_ref || p.id || "");
+  // o código curto (order_ref, ex.: "ftTP3t7") é o mesmo "ID da venda" da planilha exportada
+  const id = String(p.order_ref || p.order_id || p.id || "");
+  if (p.order_ref && p.order_id && vendas[p.order_id] && !vendas[p.order_ref]) { vendas[p.order_ref] = { ...vendas[p.order_id], id: p.order_ref }; delete vendas[p.order_id]; }
   if (!status || !id) return log(`kiwify: evento ignorado (${ev || st || "sem tipo"})`);
   const pr = p.Product || p.product || {};
   const cl = p.Customer || p.customer || {};
@@ -787,6 +790,10 @@ async function rotasGestao(req, res, url) {
     for (const v of (Array.isArray(b.vendas) ? b.vendas : []).slice(0, 10000)) {
       const id = txtCurto(v.id, 80) || "i" + crypto.createHash("sha1").update([v.produto, v.data, v.email, v.valor].join("|")).digest("hex").slice(0, 12);
       if (!["aprovada", "reembolsada", "chargeback"].includes(v.status)) continue;
+      // mesma venda que já chegou pelo aviso automático com outro código: junta as duas
+      const dia = String(v.data || "").slice(0, 10);
+      const gemea = Object.values(vendas).find((x) => x.id !== id && x.email && x.email === v.email && simples(x.produto) === simples(v.produto) && String(x.data).slice(0, 10) === dia && !/^[\w]{5,9}$/.test(x.id) === true);
+      if (gemea) { if (!vendas[id]) vendas[id] = { ...gemea, id }; delete vendas[gemea.id]; }
       const antes = vendas[id];
       vendas[id] = {
         id, origem: antes ? antes.origem : "kiwify",
