@@ -994,7 +994,7 @@ const CAMPOS_IMP = [
   ["id", "ID da venda", /^(id|id da venda|id do pedido|pedido|codigo|codigo da venda|order|referencia|transacao)/],
   ["produto", "Produto", /produto|product|oferta/],
   ["status", "Status", /status|situacao/],
-  ["liquido", "Valor líquido", /liquid|comissao|recebid|net|voce recebe|seu ganho/],
+  ["liquido", "Valor líquido", /liquid|recebid|voce recebe|seu ganho/],
   ["valor", "Valor pago", /^(valor|total|preco|valor total|valor da venda|valor pago|amount)/],
   ["data", "Data", /aprovac|aprovad|data|criad|date/],
   ["nome", "Cliente", /cliente|comprador|^nome/],
@@ -1042,7 +1042,9 @@ async function lerPlanilha(arq) {
     if (!linhas.length) throw new Error("planilha vazia");
     const cols = Object.keys(linhas[0]);
     const mapa = {};
-    for (const [k, , re] of CAMPOS_IMP) mapa[k] = cols.find((c) => re.test(simplesTxt(c)) && !Object.values(mapa).includes(c)) || "";
+    // valor líquido: primeiro a coluna que diz "líquido"; só depois as de comissão
+    for (const re of [/liquid/, /voce recebe|seu ganho|recebid/, /comissao do produtor|minha comissao|sua comissao/]) { if (!mapa.liquido) mapa.liquido = cols.find((c) => re.test(simplesTxt(c))) || ""; }
+    for (const [k, , re] of CAMPOS_IMP) if (!mapa[k]) mapa[k] = cols.find((c) => re.test(simplesTxt(c)) && !Object.values(mapa).includes(c)) || "";
     IMP = { linhas, cols, mapa };
     desenharPrevia();
   } catch (e) { $("#impPrevia").innerHTML = `<div class="aviso">Não consegui ler esse arquivo${e && e.message ? " (" + esc(e.message) + ")" : ""}. Tente exportar em CSV ou me manda um print.</div>`; }
@@ -1062,7 +1064,7 @@ function desenharPrevia() {
   const datas = ok.map((v) => v.data).filter(Boolean).sort();
   $("#impPrevia").innerHTML = `
     <div class="tabela" style="margin-top:12px"><table><thead><tr><th>O painel precisa de</th><th>Coluna da sua planilha</th><th>Exemplo</th></tr></thead><tbody>
-      ${CAMPOS_IMP.map(([k, rot]) => `<tr><td>${rot}</td><td><select class="campProd" data-mapa="${k}"><option value="">— nenhuma —</option>${IMP.cols.map((c) => `<option ${IMP.mapa[k] === c ? "selected" : ""}>${esc(c)}</option>`).join("")}</select></td><td class="dica">${esc(String(IMP.mapa[k] ? IMP.linhas[0][IMP.mapa[k]] : "").slice(0, 40))}</td></tr>`).join("")}
+      ${CAMPOS_IMP.map(([k, rot]) => `<tr><td>${rot}</td><td><select class="campProd" data-mapa="${k}"><option value="">— nenhuma —</option>${IMP.cols.map((c) => `<option ${IMP.mapa[k] === c ? "selected" : ""}>${esc(c)}</option>`).join("")}</select></td><td class="dica">${esc(IMP.mapa[k] ? IMP.linhas.slice(0, 3).map((l) => String(l[IMP.mapa[k]]).slice(0, 28)).join(" · ") : "")}</td></tr>`).join("")}
     </tbody></table></div>
     <p style="font-size:14px;margin:12px 0">${IMP.linhas.length} linhas na planilha · <b>${ok.length} vendas aprovadas</b>${datas.length ? ` de ${dataCurta(datas[0])} a ${dataCurta(datas[datas.length - 1])}` : ""} · líquido ${brl(ok.reduce((s, v) => s + (v.liquido ?? v.valor ?? 0), 0))}
     ${!IMP.mapa.liquido ? `<br><span class="dica">Sem coluna de valor líquido: vai usar o valor pago.</span>` : ""}${!IMP.mapa.data ? `<br><span class="dica" style="color:#c33">Escolha a coluna de data.</span>` : ""}</p>
