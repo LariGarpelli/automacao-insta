@@ -195,9 +195,14 @@
   .cr-selo.bom { background: #e3f5ec; color: #1f6b46; } .cr-selo.ruim { background: #fde5e3; color: #a8281c; }
   .cr-selo.olho { background: var(--creme); color: #765300; } .cr-selo.neutro { background: #f1ecee; color: #5f5860; }
   .cr-nome { font-weight: 600; font-size: 15px; overflow-wrap: anywhere; } .cr-porque { font-size: 13px; color: var(--suave); line-height: 1.45; }
-  .cr-nums { display: grid; grid-template-columns: 58px 78px 78px; gap: 14px; text-align: right; } .cr-nums div { font-size: 12px; color: var(--suave); } .cr-nums b { display: block; font-size: 15px; color: var(--tinta); font-variant-numeric: tabular-nums; }
+  .cr-nums { display: grid; grid-template-columns: 58px 48px 78px 78px; gap: 14px; text-align: right; } .cr-nums div { font-size: 12px; color: var(--suave); } .cr-nums b { display: block; font-size: 15px; color: var(--tinta); font-variant-numeric: tabular-nums; }
+  .cr details { grid-column: 2 / -1; } .cr details summary { padding: 4px 0; display: inline-flex; gap: 6px; font-size: 13px; font-weight: 500; color: #a3256f; }
+  .cr-met { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px 16px; margin: 0; padding: 8px 0 4px; }
+  .cr-met div { font-size: 12px; color: var(--suave); } .cr-met dt { margin: 0; } .cr-met dd { margin: 0; font-size: 15px; font-weight: 600; color: var(--tinta); font-variant-numeric: tabular-nums; }
+  .cr-met .bom dd { color: #1f6b46; } .cr-met .olho dd { color: #765300; } .cr-met .ruim dd { color: #a8281c; }
+  .cr-tot { display: flex; flex-wrap: wrap; gap: 6px 22px; font-size: 13px; color: var(--suave); margin: 0 0 14px; } .cr-tot b { color: var(--tinta); font-size: 15px; }
   .cr-funil { font-size: 14px; margin: 12px 0 0; line-height: 1.5; }
-  @media (max-width: 720px) { .cr { grid-template-columns: 1fr; } .cr-selo { justify-self: start; } .cr-nums { text-align: left; } }
+  @media (max-width: 720px) { .cr { grid-template-columns: 1fr; } .cr-selo { justify-self: start; } .cr-nums { text-align: left; gap: 10px; } .cr details { grid-column: 1; } }
   /* semana */
   .sem-topo { display: flex; gap: 10px; align-items: center; margin-bottom: 14px; flex-wrap: wrap; }
   .sem-topo b { font-size: 16px; min-width: 170px; text-align: center; }
@@ -854,6 +859,33 @@ function avaliarCriativo(a, preco) {
 function vendasKiwifyDo(a) {
   return G.vendas.filter((v) => v.status === "aprovada" && v.utm && simplesTxt(v.utm.anuncio) === simplesTxt(a.nome) && (!v.utm.campanha || simplesTxt(v.utm.campanha) === simplesTxt(a.campanha))).length;
 }
+const num1 = (v, c = 1) => v.toLocaleString("pt-BR", { minimumFractionDigits: c, maximumFractionDigits: c });
+const roasTxt = (a) => a.gasto && a.compras ? num1(a.valor / a.gasto, 2) : "—";
+// cada métrica com a referência que a Duda passou; com pouca gente (menos de 500 impressões) não pinta de cor nenhuma
+function metricasCriativo(a) {
+  const cor = (v, bom, ruim) => { if (a.impressoes < 500) return ""; const maior = bom > ruim; return (maior ? v >= bom : v <= bom) ? "bom" : (maior ? v < ruim : v >= ruim) ? "ruim" : "olho"; };
+  const div = (x, y) => (y ? x / y : null), l = [];
+  const m = (nome, v, fmt, ref = "", bom, ruim) => l.push(`<div class="${v !== null && bom !== undefined ? cor(v, bom, ruim) : ""}"><dt>${nome}</dt><dd>${v === null ? "—" : fmt(v)}</dd>${ref}</div>`);
+  const pc = (v) => num1(v * 100) + "%";
+  m("ROAS", a.compras ? div(a.valor, a.gasto) : null, (v) => num1(v, 2), "bom: acima de 3", 3, 1);
+  m("Valor em compras", a.valor, brl);
+  m("Sobrou", a.valor - a.gasto, brl, "compras − gasto");
+  m("Ticket médio", div(a.valor, a.compras), brl);
+  m("CTR", div(a.cliques, a.impressoes), pc, "bom: acima de 1,5%", .015, .01);
+  m("CPC", div(a.gasto, a.cliques), brl, "bom: até R$ 1,50", 1.5, 2);
+  m("CPM", div(a.gasto * 1000, a.impressoes), brl, "caro: a partir de R$ 50", 20, 50);
+  m("Frequência", a.frequencia || div(a.impressoes, a.alcance), (v) => num1(v, 2), "bom: até 3", 3, 6);
+  m("Connect rate", div(a.pagina, a.cliques), pc, "bom: acima de 75%", .75, .6);
+  m("Conversão da página", div(a.compras, a.pagina), pc, "bom: acima de 1,5%");
+  m("Alcance", a.alcance || 0, nInt); m("Impressões", a.impressoes, nInt); m("Cliques no link", a.cliques, nInt);
+  m("Visitas na página", a.pagina, nInt); m("Checkouts", a.checkout, nInt);
+  return l.join("");
+}
+function totalCampanha(l) {
+  const s = (k) => l.reduce((t, a) => t + (a[k] || 0), 0), g = s("gasto"), v = s("valor"), c = s("compras");
+  return `<div class="cr-tot"><span>ROAS <b>${roasTxt({ gasto: g, valor: v, compras: c })}</b></span><span>Gasto <b>${brl(g)}</b></span><span>Compras <b>${nInt(c)}</b></span><span>Valor em compras <b>${brl(v)}</b></span><span>Custo por compra <b>${c ? brl(g / c) : "—"}</b></span></div>`;
+}
+const crAbertos = new Set(); // anúncios com as métricas abertas, para não fechar quando a tela atualiza
 function fraseFunil(l) {
   const s = (k) => l.reduce((t, a) => t + a[k], 0), pg = s("pagina"), ck = s("checkout"), cp = s("compras");
   if (!pg) return "";
@@ -908,14 +940,16 @@ function desenharCriativos(forcar) {
       return `<div class="cr-camp"><h2>${esc(g.nome)}</h2>
         <div class="cr-regra"><label>Preço cobrado R$ <input inputmode="decimal" data-preco="${esc(g.nome)}" value="${g.preco ? String(g.preco).replace(".", ",") : ""}"></label>
           ${g.preco ? `<span>Pagar por venda, no máximo: <b>${brl0(tetoCompra(g.preco))}</b></span>` : ""}<span>Ligados: <b>${ligados}</b></span></div>
-        <div class="cartao"><div>${g.l.map((a) => { const k = vendasKiwifyDo(a); return `<div class="cr">
+        ${totalCampanha(g.l)}<div class="cartao"><div>${g.l.map((a) => { const k = vendasKiwifyDo(a); return `<div class="cr">
           <span class="cr-selo ${a.tipo}">${a.selo}</span>
           <div><div class="cr-nome">${esc(a.nome)}</div><div class="cr-porque">${a.porque}${k ? ` Na Kiwify: ${k} confirmada${k === 1 ? "" : "s"}.` : ""}</div></div>
-          <div class="cr-nums"><div><b>${nInt(a.compras)}</b>compras</div><div><b>${a.cpa === null ? "—" : brl(a.cpa)}</b>por compra</div><div><b>${brl(a.gasto)}</b>gasto</div></div>
+          <div class="cr-nums"><div><b>${nInt(a.compras)}</b>compras</div><div><b>${roasTxt(a)}</b>ROAS</div><div><b>${a.cpa === null ? "—" : brl(a.cpa)}</b>por compra</div><div><b>${brl(a.gasto)}</b>gasto</div></div>
+          ${a.impressoes ? `<details data-cr="${esc(a.id)}" ${crAbertos.has(a.id) ? "open" : ""}><summary>Ver todas as métricas <span class="seta">›</span></summary><dl class="cr-met">${metricasCriativo(a)}</dl></details>` : ""}
         </div>`; }).join("")}</div></div>
         ${fraseFunil(g.l)}${qtd ? `<p class="cr-funil">${qtd}</p>` : ""}</div>`;
     }).join("")}
     <p class="dica" style="margin-top:24px">Compras e gasto são os que a Meta mostra, desde que cada anúncio entrou no ar e sem o imposto. A Meta pode demorar para registrar uma compra, então confira na Kiwify antes de desativar.</p>`;
+  alvo.querySelectorAll("[data-cr]").forEach((d) => d.ontoggle = () => d.open ? crAbertos.add(d.dataset.cr) : crAbertos.delete(d.dataset.cr));
   alvo.querySelectorAll("[data-preco]").forEach((i) => i.onchange = async () => {
     const txt = i.value.trim(), preco = Number(txt.includes(",") ? txt.replace(/\./g, "").replace(",", ".") : txt) || 0;
     if (await post("/painel/api/campanha-preco", { campanha: i.dataset.preco, preco })) { G.precoCampanha ||= {}; if (preco) G.precoCampanha[i.dataset.preco] = preco; else delete G.precoCampanha[i.dataset.preco]; }

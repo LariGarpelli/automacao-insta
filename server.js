@@ -704,7 +704,7 @@ async function lerTudo(token, caminho) {
 
 async function lerCriativos(token, contas) {
   const hoje = diaSPde(Date.now()), tresDias = diaSPde(Date.now() - 2 * 864e5), quinzena = diaSPde(Date.now() - 14 * 864e5);
-  const campos = "ad_id,ad_name,campaign_name,spend,impressions,frequency,inline_link_clicks,actions,action_values";
+  const campos = "ad_id,ad_name,campaign_name,spend,impressions,reach,frequency,inline_link_clicks,actions,action_values";
   const lista = [];
   for (const c of contas) {
     const conta = `/act_${c.account_id}`;
@@ -724,7 +724,7 @@ async function lerCriativos(token, contas) {
       lista.push({
         id: a.id, nome: a.name || "", campanha: (a.campaign && a.campaign.name) || t.campaign_name || "", status: a.effective_status, criado: a.created_time || "",
         gasto: Number(t.spend) || 0, gasto3: Number((m3.get(a.id) || {}).spend) || 0,
-        impressoes: Number(t.impressions) || 0, frequencia: Number(t.frequency) || 0, cliques: Number(t.inline_link_clicks) || 0,
+        impressoes: Number(t.impressions) || 0, alcance: Number(t.reach) || 0, frequencia: Number(t.frequency) || 0, cliques: Number(t.inline_link_clicks) || 0,
         pagina: acaoMeta(t.actions, T_PAGINA), checkout: acaoMeta(t.actions, T_CHECKOUT), compras: acaoMeta(t.actions, T_COMPRA), valor: acaoMeta(t.action_values, T_COMPRA),
       });
     }
