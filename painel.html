@@ -910,6 +910,7 @@ function proximaChecagem() { // a cada 3 dias, contando de 30/12/2026
   const d = new Date(Date.now() + falta * 864e5).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo", day: "numeric", month: "long" });
   return `Próximo dia de decidir: ${d}. Até lá, só desative o que passar do limite sem vender.`;
 }
+const DESLIGADO = ["PAUSED", "CAMPAIGN_PAUSED", "ADSET_PAUSED"]; // não entram na lista, só na conta total da campanha
 function desenharCriativos(forcar) {
   if (!G) return;
   const alvo = $("#criativos");
@@ -924,14 +925,14 @@ function desenharCriativos(forcar) {
   const grupos = Object.entries(camps).map(([nome, l]) => {
     const preco = precoDaCampanha(nome);
     return { nome, preco, l: l.map((a) => avaliarCriativo(a, preco)).sort((x, y) => x.ordem - y.ordem || y.compras - x.compras || y.gasto - x.gasto) };
-  }).sort((x, y) => y.l.reduce((s, a) => s + a.gasto, 0) - x.l.reduce((s, a) => s + a.gasto, 0));
+  }).filter((g) => g.l.some((a) => !DESLIGADO.includes(a.status))).sort((x, y) => y.l.reduce((s, a) => s + a.gasto, 0) - x.l.reduce((s, a) => s + a.gasto, 0));
   const todos = grupos.flatMap((g) => g.l);
   const nomes = (selo) => todos.filter((a) => a.selo === selo).map((a) => `<b>${esc(a.nome)}</b>${ehRemarketing(a.campanha) ? " (remarketing)" : ""}`).join(", ");
   const campeao = todos.filter((a) => a.selo === "Manter").sort((x, y) => y.compras - x.compras || x.cpa - y.cpa)[0];
   const itens = [
     nomes("Desativar") && ["ruim", "Desativar", nomes("Desativar")],
     nomes("Reprovado") && ["ruim", "Reprovado", nomes("Reprovado")],
-    nomes("Vale religar") && ["olho", "Vale religar", nomes("Vale religar")],
+    nomes("Vale religar") && ["olho", "Vale religar", nomes("Vale religar") + ", que está desligado mas vendeu dentro do teto"],
     nomes("Observar") && ["olho", "Observar", nomes("Observar")],
     campeao && ["bom", "Campeão", `<b>${esc(campeao.nome)}</b>, ${campeao.compras} venda${campeao.compras === 1 ? "" : "s"} a ${brl(campeao.cpa)}${campeao.compras === 1 ? "" : " cada"}`],
   ].filter(Boolean);
@@ -940,14 +941,15 @@ function desenharCriativos(forcar) {
       <ul class="cr-resumo">${itens.map(([t, s, x]) => `<li><span class="cr-selo ${t}">${s}</span><span>${x}</span></li>`).join("") || "<li>Nada para mexer. Deixa rodar.</li>"}</ul>
       <p class="dica" style="margin:14px 0 0">${proximaChecagem()} Lido em ${quando(C.atualizado_em)}. Aqui eu só leio: quem liga e desliga é você, no Gerenciador.</p>
     </div>
-    ${grupos.map((g) => {
+    ${!grupos.length ? `<p class="dica" style="margin-top:20px">Nenhum anúncio ligado agora.</p>` : ""}${grupos.map((g) => {
+      const lista = g.l.filter((a) => !DESLIGADO.includes(a.status)), fora = g.l.length - lista.length;
       const rmk = ehRemarketing(g.nome), min = rmk ? 3 : 4, max = rmk ? 5 : 6;
       const ligados = g.l.filter((a) => a.status === "ACTIVE").length, sair = g.l.filter((a) => a.status === "ACTIVE" && a.selo === "Desativar").length;
       const qtd = ligados - sair < min ? `Tirando os que precisam sair, ficam ${ligados - sair} ligado${ligados - sair === 1 ? "" : "s"}. O mínimo é ${min}: suba novos ou religue um bom.` : ligados - sair > max ? `São ${ligados - sair} ligados. O máximo indicado é ${max}.` : "";
       return `<div class="cr-camp"><h2>${esc(g.nome)}</h2>
         <div class="cr-regra"><label>Preço cobrado R$ <input inputmode="decimal" data-preco="${esc(g.nome)}" value="${g.preco ? String(g.preco).replace(".", ",") : ""}"></label>
           ${g.preco ? `<span>Pagar por venda, no máximo: <b>${brl0(tetoCompra(g.preco))}</b></span>` : ""}<span>Ligados: <b>${ligados}</b></span></div>
-        ${totalCampanha(g.l, tetoCompra(g.preco))}<div class="cartao"><div>${g.l.map((a) => { const k = vendasKiwifyDo(a); return `<div class="cr">
+        ${totalCampanha(g.l, tetoCompra(g.preco))}${fora ? `<p class="dica" style="margin:-6px 0 14px">Total da campanha, contando ${fora} anúncio${fora === 1 ? "" : "s"} já desligado${fora === 1 ? "" : "s"}.</p>` : ""}<div class="cartao"><div>${lista.map((a) => { const k = vendasKiwifyDo(a); return `<div class="cr">
           <span class="cr-selo ${a.tipo}">${a.selo}</span>
           <div><div class="cr-nome">${esc(a.nome)}</div><div class="cr-porque">${a.porque}${k ? ` Na Kiwify: ${k} confirmada${k === 1 ? "" : "s"}.` : ""}</div></div>
           <div class="cr-nums"><div><b>${nInt(a.compras)}</b>compras</div><div><b class="${corRoas(a)}">${roasTxt(a)}</b>ROAS</div><div><b class="${corCpa(a, a.teto)}">${a.cpa === null ? "—" : brl(a.cpa)}</b>por compra</div><div><b>${brl(a.gasto)}</b>gasto</div></div>
