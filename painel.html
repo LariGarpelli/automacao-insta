@@ -182,6 +182,22 @@
   .check { display: flex; gap: 8px; align-items: center; font-size: 14px; padding: 6px 0; }
   .check input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--magenta); flex: none; }
   .check.feito span { text-decoration: line-through; color: #b9a9b1; }
+  /* criativos */
+  .cr-resumo { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; font-size: 15px; }
+  .cr-resumo li { display: flex; gap: 10px; align-items: baseline; }
+  .cr-camp { margin-top: 28px; } .cr-camp h2 { font-size: 18px; margin: 0; }
+  .cr-regra { display: flex; gap: 6px 18px; align-items: center; flex-wrap: wrap; font-size: 13px; color: var(--suave); margin: 6px 0 14px; }
+  .cr-regra input { width: 90px; font: inherit; font-size: 13px; border: 1px solid var(--linha); border-radius: 8px; padding: 5px 8px; background: #fffdfc; color: var(--tinta); }
+  .cr-regra label { display: flex; align-items: center; gap: 6px; } .cr-regra b { color: var(--tinta); }
+  .cr { display: grid; grid-template-columns: 118px minmax(0, 1fr) auto; gap: 4px 16px; align-items: center; padding: 14px 0; border-top: 1px solid #f3ecef; }
+  .cr:first-child { border-top: 0; padding-top: 0; } .cr:last-child { padding-bottom: 0; }
+  .cr-selo { font-size: 12px; font-weight: 600; padding: 5px 10px; border-radius: 99px; text-align: center; white-space: nowrap; }
+  .cr-selo.bom { background: #e3f5ec; color: #1f6b46; } .cr-selo.ruim { background: #fde5e3; color: #a8281c; }
+  .cr-selo.olho { background: var(--creme); color: #765300; } .cr-selo.neutro { background: #f1ecee; color: #5f5860; }
+  .cr-nome { font-weight: 600; font-size: 15px; overflow-wrap: anywhere; } .cr-porque { font-size: 13px; color: var(--suave); line-height: 1.45; }
+  .cr-nums { display: grid; grid-template-columns: 58px 78px 78px; gap: 14px; text-align: right; } .cr-nums div { font-size: 12px; color: var(--suave); } .cr-nums b { display: block; font-size: 15px; color: var(--tinta); font-variant-numeric: tabular-nums; }
+  .cr-funil { font-size: 14px; margin: 12px 0 0; line-height: 1.5; }
+  @media (max-width: 720px) { .cr { grid-template-columns: 1fr; } .cr-selo { justify-self: start; } .cr-nums { text-align: left; } }
   /* semana */
   .sem-topo { display: flex; gap: 10px; align-items: center; margin-bottom: 14px; flex-wrap: wrap; }
   .sem-topo b { font-size: 16px; min-width: 170px; text-align: center; }
@@ -211,6 +227,7 @@
     <button class="ativo" data-aba="inicio"><span>⌂</span>Início</button>
     <div class="grupo-menu">Vendas</div>
     <button data-aba="vendas"><span>$</span>Vendas e anúncios</button>
+    <button data-aba="criativos"><span>✦</span>Criativos</button>
     <button data-aba="metas"><span>◎</span>Metas do mês</button>
     <div class="grupo-menu">Organização</div>
     <button data-aba="semana"><span>▦</span>Minha semana</button>
@@ -234,6 +251,8 @@
     <div class="mt-topo"><select id="vMes" aria-label="Mês"></select><span class="dica">Vendas da Kiwify entram sozinhas. Anúncio e vendas por fora você lança aqui.</span></div>
     <div id="vCorpo"></div>
   </section>
+
+  <section class="aba" id="criativos"><p class="dica">Carregando…</p></section>
 
   <section class="aba" id="metas">
     <div class="mt-topo"><select id="gMes" aria-label="Mês"></select><span class="dica salvoMeta"></span></div>
@@ -299,7 +318,7 @@ const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<
 const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0);
 const quando = (iso) => iso ? new Date(iso).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "";
 
-const TITULOS = { inicio: "Seu <em>painel</em>", vendas: "Vendas e <em>anúncios</em>", metas: "Metas do <em>mês</em>", semana: "Minha <em>semana</em>", metricas: "<em>Métricas</em> do Instagram", automacoes: "Suas <em>automações</em>", numeros: "Números da <em>automação</em>", contatos: "<em>Contatos</em>" };
+const TITULOS = { inicio: "Seu <em>painel</em>", vendas: "Vendas e <em>anúncios</em>", criativos: "Seus <em>criativos</em>", metas: "Metas do <em>mês</em>", semana: "Minha <em>semana</em>", metricas: "<em>Métricas</em> do Instagram", automacoes: "Suas <em>automações</em>", numeros: "Números da <em>automação</em>", contatos: "<em>Contatos</em>" };
 function irPara(aba) {
   document.querySelectorAll("nav button, .aba").forEach((x) => x.classList.remove("ativo"));
   $(`nav button[data-aba="${aba}"]`).classList.add("ativo"); $("#" + aba).classList.add("ativo");
@@ -712,8 +731,8 @@ async function carregarGestao() {
   if (!r.ok) return;
   const novo = await r.json();
   if (!G) { P = novo.planner; G = novo; desenharSemana(); }
-  else { G.vendas = novo.vendas; G.anuncios = novo.anuncios; G.kiwifyUrl = novo.kiwifyUrl; G.meta = novo.meta; G.campanhaProduto = novo.campanhaProduto; G.impostoAnuncio = novo.impostoAnuncio; }
-  preencherMeses(); desenharInicio(); desenharVendas();
+  else { G.vendas = novo.vendas; G.anuncios = novo.anuncios; G.kiwifyUrl = novo.kiwifyUrl; G.meta = novo.meta; G.campanhaProduto = novo.campanhaProduto; G.impostoAnuncio = novo.impostoAnuncio; G.criativos = novo.criativos; G.precoCampanha = novo.precoCampanha; }
+  preencherMeses(); desenharInicio(); desenharVendas(); desenharCriativos();
   if (!$("#gCorpo").children.length) desenharMetas();
 }
 
@@ -785,6 +804,129 @@ function listaVendas(lista, comExcluir) {
     <b class="${v.status !== "aprovada" ? "reemb" : ""}" title="${v.liquido !== null && v.liquido !== undefined ? "pago: " + brl(v.valor) : ""}">${brl(liquido(v))}</b>
     ${comExcluir && v.origem === "manual" ? `<button class="x" data-xv="${v.id}" title="Excluir">×</button>` : comExcluir ? `<span style="width:24px"></span>` : ""}
   </div>`).join("")}</div>`;
+}
+
+// ---------- criativos ----------
+// Regras da Lari: teto por compra = metade do preço cobrado, arredondando para baixo;
+// sem venda, desativa ao passar de R$ 80 (ou do preço, se for menor); menos de R$ 1,50 em 3 dias = a Meta não entrega.
+const LIMITE_SEM_VENDA = 80, MINIMO_3_DIAS = 1.5, DIAS_DE_TESTE = 3;
+const tetoCompra = (preco) => { const m = preco / 2; return m >= 50 ? Math.floor(m / 10) * 10 : Math.floor(m); };
+const brl0 = (v) => "R$ " + (v || 0).toLocaleString("pt-BR", { maximumFractionDigits: 0 });
+const ehRemarketing = (c) => /remarketing|\brmkt\b|quente/.test(simplesTxt(c));
+function precoDaCampanha(camp) {
+  const salvo = (G.precoCampanha || {})[camp];
+  if (salvo) return salvo;
+  const prod = produtoDaCampanha(camp, [...new Set(G.vendas.map((v) => v.produto))]) || produtoDaCampanha(camp, PRODUTOS);
+  // sem preço escolhido: usa o valor que mais se repete nas vendas do produto nos últimos 30 dias
+  const desde = new Date(Date.now() - 30 * 864e5).toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" });
+  const conta = {};
+  if (prod) for (const v of G.vendas) if (v.produto === prod && v.status === "aprovada" && v.valor && diaSP2(v.data) >= desde) conta[v.valor] = (conta[v.valor] || 0) + 1;
+  const melhor = Object.entries(conta).sort((a, b) => b[1] - a[1])[0];
+  return melhor ? Number(melhor[0]) : /editor/i.test(camp) ? 147 : 0;
+}
+function avaliarCriativo(a, preco) {
+  const teto = tetoCompra(preco), limite = Math.min(LIMITE_SEM_VENDA, preco || LIMITE_SEM_VENDA);
+  const cpa = a.compras ? a.gasto / a.compras : null, ctr = a.impressoes ? (a.cliques / a.impressoes) * 100 : 0;
+  const idade = a.criado ? (Date.now() - new Date(a.criado.replace(/([+-]\d\d)(\d\d)$/, "$1:$2"))) / 864e5 : 99;
+  const vendeu = `${a.compras} venda${a.compras === 1 ? "" : "s"} a ${brl(cpa)}${a.compras === 1 ? "" : " cada"}`;
+  const r = (tipo, selo, porque, ordem) => ({ ...a, cpa, ctr, tipo, selo, porque, ordem });
+  if (a.status === "DISAPPROVED") return r("ruim", "Reprovado", "A Meta não aprovou. Veja o motivo no Gerenciador e ajuste.", 0);
+  if (a.status === "WITH_ISSUES") return r("ruim", "Com problema", "A Meta avisou um problema neste anúncio. Veja no Gerenciador.", 0);
+  if (["PENDING_REVIEW", "IN_PROCESS", "PREAPPROVED"].includes(a.status)) return r("neutro", "Em análise", "Esperando a Meta aprovar.", 5);
+  if (!preco) return r("neutro", "Falta o preço", "Preencha o preço cobrado aqui em cima para eu avaliar.", 6);
+  if (a.status !== "ACTIVE") {
+    if (a.compras && cpa <= teto) return r("olho", "Vale religar", `Está desligado, mas fez ${vendeu}, dentro do teto.`, 1);
+    return r("neutro", "Desligado", a.compras ? `Fez ${vendeu}.` : `Gastou ${brl(a.gasto)} sem vender.`, 9);
+  }
+  if (a.compras) {
+    if (cpa > teto * 1.5) return r("ruim", "Desativar", `${vendeu}: passou muito do teto de ${brl0(teto)}.`, 0);
+    if (cpa > teto) return r("olho", "Observar", `${vendeu}, acima do teto de ${brl0(teto)}. Se continuar na próxima checagem, desative.`, 2);
+    if (idade >= DIAS_DE_TESTE && a.gasto3 < MINIMO_3_DIAS) return r("olho", "Observar", `${vendeu}, mas a Meta quase não mostrou nos últimos 3 dias.`, 2);
+    return r("bom", "Manter", `${vendeu}, dentro do teto de ${brl0(teto)}. Não mexe.`, 3);
+  }
+  if (a.gasto > limite) return r("ruim", "Desativar", `Passou de ${brl0(limite)} sem vender.`, 0);
+  if (idade < DIAS_DE_TESTE) return r("neutro", "Em teste", `Entrou há menos de ${DIAS_DE_TESTE} dias. Deixa rodar.`, 4);
+  if (a.gasto3 < MINIMO_3_DIAS) return r("ruim", "Desativar", "Gastou menos de R$ 1,50 em 3 dias: a Meta não está entregando.", 0);
+  const dica = a.impressoes < 500 ? "" : ctr < 1 ? ` Só ${ctr.toFixed(1).replace(".", ",")}% clicam: a abertura está fraca.` : ctr >= 1.5 ? " As pessoas clicam bastante, falta vender." : "";
+  return r("neutro", "Deixar rodar", `Ainda sem venda. Desative se passar de ${brl0(limite)}.${dica}`, 4);
+}
+// vendas da Kiwify que vieram deste anúncio (pelas UTMs do link)
+function vendasKiwifyDo(a) {
+  return G.vendas.filter((v) => v.status === "aprovada" && v.utm && simplesTxt(v.utm.anuncio) === simplesTxt(a.nome) && (!v.utm.campanha || simplesTxt(v.utm.campanha) === simplesTxt(a.campanha))).length;
+}
+function fraseFunil(l) {
+  const s = (k) => l.reduce((t, a) => t + a[k], 0), pg = s("pagina"), ck = s("checkout"), cp = s("compras");
+  if (!pg) return "";
+  const p1 = pct(ck, pg), p2 = pct(cp, ck);
+  let onde = "";
+  if (pg >= 100 && p1 < 7) onde = "O ponto fraco é a <b>página</b>: mexa na primeira dobra e no preço.";
+  else if (ck >= 10 && p2 < 30) onde = "O ponto fraco é o <b>checkout</b>: olhe Pix pendente, carrinho abandonado e formas de pagamento.";
+  else if (pg < 100 || ck < 10) onde = "Ainda é pouca gente para achar o ponto fraco.";
+  return `<p class="cr-funil"><b>${nInt(pg)}</b> visitas na página → <b>${nInt(ck)}</b> no checkout (${p1}%) → <b>${nInt(cp)}</b> compra${cp === 1 ? "" : "s"} (${p2}%). ${onde}</p>`;
+}
+function proximaChecagem() { // a cada 3 dias, contando de 30/12/2026
+  const dias = Math.round((new Date(hojeSP() + "T12:00:00Z") - new Date("2026-12-30T12:00:00Z")) / 864e5);
+  const falta = ((-dias % 3) + 3) % 3;
+  if (!falta) return "Hoje é dia de decidir quem fica e quem sai.";
+  const d = new Date(Date.now() + falta * 864e5).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo", day: "numeric", month: "long" });
+  return `Próximo dia de decidir: ${d}. Até lá, só desative o que passar do limite sem vender.`;
+}
+function desenharCriativos(forcar) {
+  if (!G) return;
+  const alvo = $("#criativos");
+  if (forcar !== true && alvo.contains(document.activeElement) && document.activeElement.tagName === "INPUT") return; // não apaga o que ela está digitando
+  const C = G.criativos || { lista: [] }, M = G.meta || {};
+  const erro = C.erro || (M.erro && !["sem-token", "chave-errada"].includes(M.erro) ? M.erro : "");
+  const semChave = ["sem-token", "chave-errada"].includes(M.erro);
+  const aviso = semChave ? `<div class="aviso">Falta a chave de anúncios (ANUNCIOS_TOKEN) no EasyPanel.</div>` : erro ? `<div class="aviso">Não consegui ler os anúncios agora: <i>${esc(erro)}</i>${C.atualizado_em ? "<br>Os números abaixo são da última leitura que deu certo." : ""}</div>` : "";
+  if (!C.lista.length) { alvo.innerHTML = aviso || `<p class="dica">${C.atualizado_em ? "Nenhum anúncio ativo nem com gasto nas últimas 2 semanas." : "Lendo os criativos pela primeira vez. Leva uns 3 minutos."}</p>`; return; }
+  const camps = {};
+  for (const a of C.lista) (camps[a.campanha] ||= []).push(a);
+  const grupos = Object.entries(camps).map(([nome, l]) => {
+    const preco = precoDaCampanha(nome);
+    return { nome, preco, l: l.map((a) => avaliarCriativo(a, preco)).sort((x, y) => x.ordem - y.ordem || y.compras - x.compras || y.gasto - x.gasto) };
+  }).sort((x, y) => y.l.reduce((s, a) => s + a.gasto, 0) - x.l.reduce((s, a) => s + a.gasto, 0));
+  const todos = grupos.flatMap((g) => g.l);
+  const nomes = (selo) => todos.filter((a) => a.selo === selo).map((a) => `<b>${esc(a.nome)}</b>${ehRemarketing(a.campanha) ? " (remarketing)" : ""}`).join(", ");
+  const campeao = todos.filter((a) => a.selo === "Manter").sort((x, y) => y.compras - x.compras || x.cpa - y.cpa)[0];
+  const itens = [
+    nomes("Desativar") && ["ruim", "Desativar", nomes("Desativar")],
+    nomes("Reprovado") && ["ruim", "Reprovado", nomes("Reprovado")],
+    nomes("Vale religar") && ["olho", "Vale religar", nomes("Vale religar")],
+    nomes("Observar") && ["olho", "Observar", nomes("Observar")],
+    campeao && ["bom", "Campeão", `<b>${esc(campeao.nome)}</b>, ${campeao.compras} venda${campeao.compras === 1 ? "" : "s"} a ${brl(campeao.cpa)}${campeao.compras === 1 ? "" : " cada"}`],
+  ].filter(Boolean);
+  alvo.innerHTML = `${aviso}
+    <div class="cartao"><div class="perfil"><h3 style="margin:0">O que fazer agora</h3><button class="sec" id="crAtualizar">Atualizar agora</button></div>
+      <ul class="cr-resumo">${itens.map(([t, s, x]) => `<li><span class="cr-selo ${t}">${s}</span><span>${x}</span></li>`).join("") || "<li>Nada para mexer. Deixa rodar.</li>"}</ul>
+      <p class="dica" style="margin:14px 0 0">${proximaChecagem()} Lido em ${quando(C.atualizado_em)}. Aqui eu só leio: quem liga e desliga é você, no Gerenciador.</p>
+    </div>
+    ${grupos.map((g) => {
+      const rmk = ehRemarketing(g.nome), min = rmk ? 3 : 4, max = rmk ? 5 : 6;
+      const ligados = g.l.filter((a) => a.status === "ACTIVE").length, sair = g.l.filter((a) => a.status === "ACTIVE" && a.selo === "Desativar").length;
+      const qtd = ligados - sair < min ? `Tirando os que precisam sair, ficam ${ligados - sair} ligado${ligados - sair === 1 ? "" : "s"}. O mínimo é ${min}: suba novos ou religue um bom.` : ligados - sair > max ? `São ${ligados - sair} ligados. O máximo indicado é ${max}.` : "";
+      return `<div class="cr-camp"><h2>${esc(g.nome)}</h2>
+        <div class="cr-regra"><label>Preço cobrado R$ <input inputmode="decimal" data-preco="${esc(g.nome)}" value="${g.preco ? String(g.preco).replace(".", ",") : ""}"></label>
+          ${g.preco ? `<span>Pagar por venda, no máximo: <b>${brl0(tetoCompra(g.preco))}</b></span>` : ""}<span>Ligados: <b>${ligados}</b></span></div>
+        <div class="cartao"><div>${g.l.map((a) => { const k = vendasKiwifyDo(a); return `<div class="cr">
+          <span class="cr-selo ${a.tipo}">${a.selo}</span>
+          <div><div class="cr-nome">${esc(a.nome)}</div><div class="cr-porque">${a.porque}${k ? ` Na Kiwify: ${k} confirmada${k === 1 ? "" : "s"}.` : ""}</div></div>
+          <div class="cr-nums"><div><b>${nInt(a.compras)}</b>compras</div><div><b>${a.cpa === null ? "—" : brl(a.cpa)}</b>por compra</div><div><b>${brl(a.gasto)}</b>gasto</div></div>
+        </div>`; }).join("")}</div></div>
+        ${fraseFunil(g.l)}${qtd ? `<p class="cr-funil">${qtd}</p>` : ""}</div>`;
+    }).join("")}
+    <p class="dica" style="margin-top:24px">Compras e gasto são os que a Meta mostra, desde que cada anúncio entrou no ar e sem o imposto. A Meta pode demorar para registrar uma compra, então confira na Kiwify antes de desativar.</p>`;
+  alvo.querySelectorAll("[data-preco]").forEach((i) => i.onchange = async () => {
+    const txt = i.value.trim(), preco = Number(txt.includes(",") ? txt.replace(/\./g, "").replace(",", ".") : txt) || 0;
+    if (await post("/painel/api/campanha-preco", { campanha: i.dataset.preco, preco })) { G.precoCampanha ||= {}; if (preco) G.precoCampanha[i.dataset.preco] = preco; else delete G.precoCampanha[i.dataset.preco]; }
+    desenharCriativos(true);
+  });
+  $("#crAtualizar").onclick = async () => {
+    const b = $("#crAtualizar"); b.disabled = true; b.textContent = "Lendo…";
+    const r = await post("/painel/api/anuncios/atualizar");
+    if (!r || !r.ok) { b.textContent = r ? "Espere 10 min entre leituras" : "Não deu certo, tente de novo"; return; }
+    setTimeout(carregarGestao, 20e3);
+  };
 }
 
 function desenharVendas() {

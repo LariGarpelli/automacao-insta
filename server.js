@@ -620,6 +620,14 @@ function reais(v) {
   return isNaN(n) ? null : n;
 }
 
+// de onde a venda veio (os parâmetros utm_ do link do anúncio)
+function utmDaVenda(p) {
+  const t = p.TrackingParameters || p.tracking_parameters || p.trackingParameters || p.tracking || {};
+  const u = { origem: t.utm_source, campanha: t.utm_campaign, anuncio: t.utm_content };
+  for (const k of Object.keys(u)) u[k] = String(u[k] || "").slice(0, 200);
+  return u.origem || u.campanha || u.anuncio ? u : null;
+}
+
 function tratarKiwify(p) {
   const ev = String(p.webhook_event_type || p.trigger || p.event || "").toLowerCase();
   const st = String(p.order_status || p.status || "").toLowerCase();
@@ -646,6 +654,7 @@ function tratarKiwify(p) {
     nome: cl.full_name || cl.name || antes.nome || "",
     email: cl.email || antes.email || "",
     metodo: p.payment_method || antes.metodo || "",
+    utm: utmDaVenda(p) || antes.utm || null,
   };
   salvarVendas();
   if (reais(cm.my_commission) === null) log(`kiwify: aviso sem valor líquido (campos de comissão: ${Object.keys(cm).join(", ") || "nenhum"})`);
@@ -666,6 +675,74 @@ function tokensAnuncios() {
   return [...new Set(lista.map((t) => (t || "").trim().replace(/^["']|["']$/g, "")).filter((t) => t && !t.startsWith("IG")))];
 }
 const diaSPde = (ms) => new Date(ms).toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" });
+
+// ---------- criativos: resultado de cada anúncio, para a aba Criativos ----------
+gestao.criativos ||= { lista: [], erro: "", atualizado_em: "" };
+gestao.precoCampanha ||= {}; // nome da campanha -> preço cobrado (escolhido no painel)
+// a Meta repete a mesma compra em vários tipos de ação: usa só o primeiro que existir, nunca soma
+function acaoMeta(lista, tipos) {
+  for (const t of tipos) {
+    const a = (lista || []).find((x) => x.action_type === t);
+    if (a) return Number(a.value) || 0;
+  }
+  return 0;
+}
+const T_COMPRA = ["omni_purchase", "purchase", "offsite_conversion.fb_pixel_purchase"];
+const T_CHECKOUT = ["omni_initiated_checkout", "initiate_checkout", "offsite_conversion.fb_pixel_initiate_checkout"];
+const T_PAGINA = ["omni_landing_page_view", "landing_page_view"];
+
+async function lerTudo(token, caminho) {
+  const itens = [];
+  for (let pg = 0, c = caminho; c && pg < 20; pg++) {
+    const r = await apiMetricas(token, c);
+    itens.push(...(r.data || []));
+    c = r.paging && r.paging.next && r.paging.cursors && r.paging.cursors.after ? `${caminho}&after=${encodeURIComponent(r.paging.cursors.after)}` : null;
+    if (c) await esperar(300);
+  }
+  return itens;
+}
+
+async function lerCriativos(token, contas) {
+  const hoje = diaSPde(Date.now()), tresDias = diaSPde(Date.now() - 2 * 864e5), quinzena = diaSPde(Date.now() - 14 * 864e5);
+  const campos = "ad_id,ad_name,campaign_name,spend,impressions,frequency,inline_link_clicks,actions,action_values";
+  const lista = [];
+  for (const c of contas) {
+    const conta = `/act_${c.account_id}`;
+    const filtro = encodeURIComponent(JSON.stringify([{ field: "effective_status", operator: "IN", value: ["ACTIVE", "PAUSED", "CAMPAIGN_PAUSED", "ADSET_PAUSED", "PENDING_REVIEW", "IN_PROCESS", "PREAPPROVED", "DISAPPROVED", "WITH_ISSUES"] }]));
+    const periodo = (since) => encodeURIComponent(JSON.stringify({ since, until: hoje }));
+    const anuncios = await lerTudo(token, `${conta}/ads?fields=id,name,effective_status,created_time,campaign{name}&limit=200&filtering=${filtro}`);
+    const total = await lerTudo(token, `${conta}/insights?level=ad&fields=${campos}&date_preset=maximum&limit=200`);
+    const ult3 = await lerTudo(token, `${conta}/insights?level=ad&fields=ad_id,spend&time_range=${periodo(tresDias)}&limit=200`);
+    const ult15 = await lerTudo(token, `${conta}/insights?level=ad&fields=ad_id,spend&time_range=${periodo(quinzena)}&limit=200`);
+    const porId = (l) => new Map(l.map((x) => [x.ad_id, x]));
+    const mT = porId(total), m3 = porId(ult3), m15 = porId(ult15);
+    for (const a of anuncios) {
+      const t = mT.get(a.id) || {};
+      const emEspera = ["PENDING_REVIEW", "IN_PROCESS", "PREAPPROVED", "DISAPPROVED", "WITH_ISSUES"].includes(a.effective_status);
+      // anúncio antigo e desligado, sem gasto nas últimas 2 semanas, fica de fora
+      if (a.effective_status !== "ACTIVE" && !emEspera && !m15.has(a.id)) continue;
+      lista.push({
+        id: a.id, nome: a.name || "", campanha: (a.campaign && a.campaign.name) || t.campaign_name || "", status: a.effective_status, criado: a.created_time || "",
+        gasto: Number(t.spend) || 0, gasto3: Number((m3.get(a.id) || {}).spend) || 0,
+        impressoes: Number(t.impressions) || 0, frequencia: Number(t.frequency) || 0, cliques: Number(t.inline_link_clicks) || 0,
+        pagina: acaoMeta(t.actions, T_PAGINA), checkout: acaoMeta(t.actions, T_CHECKOUT), compras: acaoMeta(t.actions, T_COMPRA), valor: acaoMeta(t.action_values, T_COMPRA),
+      });
+    }
+  }
+  return lista;
+}
+
+async function atualizarCriativos(token, contas) {
+  try {
+    const lista = await lerCriativos(token, contas);
+    gestao.criativos = { lista, erro: "", atualizado_em: new Date().toISOString() };
+    log(`criativos: ${lista.length} anúncios lidos`);
+  } catch (e) {
+    gestao.criativos.erro = e.message.slice(0, 300); // mantém a última leitura boa
+    log(`criativos: não consegui ler: ${gestao.criativos.erro}`);
+  }
+  salvarGestao();
+}
 
 async function atualizarAnuncios() {
   if (atualizandoAnuncios) return;
@@ -733,6 +810,7 @@ async function atualizarAnuncios() {
       gestao.meta.atualizado_em = new Date().toISOString();
       salvarGestao();
       log(`anúncios: ${dias.length} linhas de gasto lidas de ${contas.length} conta(s)`);
+      await atualizarCriativos(token, contas);
       return;
     }
     gestao.meta.erro = ultimoErro.slice(0, 300) || "não consegui ler os anúncios";
@@ -751,7 +829,7 @@ async function atualizarAnuncios() {
 // 2 min depois de ligar (se o que tem for de mais de 6 h) e todo dia às 6h, 12h e 20h (horário de Brasília)
 setTimeout(() => {
   const t = new Date(gestao.meta.atualizado_em || 0).getTime();
-  if (Date.now() - t > 6 * 3600e3) atualizarAnuncios();
+  if (Date.now() - t > 6 * 3600e3 || !gestao.criativos.atualizado_em) atualizarAnuncios();
 }, 120e3);
 let ultimaHoraAds = "";
 setInterval(() => {
@@ -761,7 +839,7 @@ setInterval(() => {
 }, 60e3);
 
 function dadosGestao() {
-  return { impostoAnuncio: gestao.impostoAnuncio, campanhaProduto: gestao.campanhaProduto, vendas: Object.values(vendas), anuncios: gestao.anuncios, meta: { ...gestao.meta, atualizando: atualizandoAnuncios }, metas: gestao.metas, planner: gestao.planner, kiwifyUrl: BASE_URL && segredoKiwify() ? `${BASE_URL}/kiwify/${segredoKiwify()}` : "" };
+  return { impostoAnuncio: gestao.impostoAnuncio, campanhaProduto: gestao.campanhaProduto, criativos: gestao.criativos, precoCampanha: gestao.precoCampanha, vendas: Object.values(vendas), anuncios: gestao.anuncios, meta: { ...gestao.meta, atualizando: atualizandoAnuncios }, metas: gestao.metas, planner: gestao.planner, kiwifyUrl: BASE_URL && segredoKiwify() ? `${BASE_URL}/kiwify/${segredoKiwify()}` : "" };
 }
 
 const txtCurto = (v, max) => String(v ?? "").slice(0, max);
@@ -818,6 +896,16 @@ async function rotasGestao(req, res, url) {
     if (!nome) return json(res, 400, { ok: false });
     if (b.produto) gestao.campanhaProduto[nome] = txtCurto(b.produto, 80);
     else delete gestao.campanhaProduto[nome];
+    salvarGestao();
+    return json(res, 200, { ok: true });
+  }
+  if (req.method === "POST" && url.pathname === "/painel/api/campanha-preco") {
+    const b = await corpo();
+    const nome = txtCurto(b.campanha, 200);
+    if (!nome) return json(res, 400, { ok: false });
+    const preco = numero(b.preco);
+    if (preco) gestao.precoCampanha[nome] = preco;
+    else delete gestao.precoCampanha[nome];
     salvarGestao();
     return json(res, 200, { ok: true });
   }
