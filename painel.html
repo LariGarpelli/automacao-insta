@@ -841,7 +841,6 @@ function avaliarCriativo(a, preco) {
   if (["PENDING_REVIEW", "IN_PROCESS", "PREAPPROVED"].includes(a.status)) return r("neutro", "Em análise", "Esperando a Meta aprovar.", 5);
   if (!preco) return r("neutro", "Falta o preço", "Preencha o preço cobrado aqui em cima para eu avaliar.", 6);
   if (a.status !== "ACTIVE") {
-    if (a.compras && cpa <= teto) return r("olho", "Vale religar", `Está desligado, mas fez ${vendeu}, dentro do teto.`, 1);
     return r("neutro", "Desligado", a.compras ? `Fez ${vendeu}.` : `Gastou ${brl(a.gasto)} sem vender.`, 9);
   }
   if (a.compras) {
@@ -926,12 +925,11 @@ function desenharCriativos(forcar) {
     const preco = precoDaCampanha(nome);
     return { nome, preco, l: l.map((a) => avaliarCriativo(a, preco)).sort((x, y) => x.ordem - y.ordem || y.compras - x.compras || y.gasto - x.gasto) };
   }).filter((g) => g.l.some(LIGADO)).sort((x, y) => y.l.reduce((s, a) => s + a.gasto, 0) - x.l.reduce((s, a) => s + a.gasto, 0));
-  const todos = grupos.flatMap((g) => g.l);
+  const todos = grupos.flatMap((g) => g.l).filter(LIGADO); // o resumo fala só do que está rodando
   const nomes = (selo) => todos.filter((a) => a.selo === selo).map((a) => `<b>${esc(a.nome)}</b>${ehRemarketing(a.campanha) ? " (remarketing)" : ""}`).join(", ");
   const campeao = todos.filter((a) => a.selo === "Manter").sort((x, y) => y.compras - x.compras || x.cpa - y.cpa)[0];
   const itens = [
     nomes("Desativar") && ["ruim", "Desativar", nomes("Desativar")],
-    nomes("Vale religar") && ["olho", "Vale religar", nomes("Vale religar") + ", que está desligado mas vendeu dentro do teto"],
     nomes("Observar") && ["olho", "Observar", nomes("Observar")],
     campeao && ["bom", "Campeão", `<b>${esc(campeao.nome)}</b>, ${campeao.compras} venda${campeao.compras === 1 ? "" : "s"} a ${brl(campeao.cpa)}${campeao.compras === 1 ? "" : " cada"}`],
   ].filter(Boolean);
@@ -945,7 +943,7 @@ function desenharCriativos(forcar) {
       const analise = g.l.filter((a) => a.selo === "Em análise").length, reprov = g.l.filter((a) => a.selo === "Reprovado" || a.selo === "Com problema").length;
       const rmk = ehRemarketing(g.nome), min = rmk ? 3 : 4, max = rmk ? 5 : 6;
       const ligados = g.l.filter((a) => a.status === "ACTIVE").length, sair = g.l.filter((a) => a.status === "ACTIVE" && a.selo === "Desativar").length;
-      const qtd = ligados - sair < min ? `Tirando os que precisam sair, ficam ${ligados - sair} ligado${ligados - sair === 1 ? "" : "s"}. O mínimo é ${min}: suba novos ou religue um bom.` : ligados - sair > max ? `São ${ligados - sair} ligados. O máximo indicado é ${max}.` : "";
+      const qtd = ligados - sair < min ? `Tirando os que precisam sair, ficam ${ligados - sair} ligado${ligados - sair === 1 ? "" : "s"}. O mínimo indicado é ${min}: suba novos.` : ligados - sair > max ? `São ${ligados - sair} ligados. O máximo indicado é ${max}.` : "";
       return `<div class="cr-camp"><h2>${esc(g.nome)}</h2>
         <div class="cr-regra"><label>Preço cobrado R$ <input inputmode="decimal" data-preco="${esc(g.nome)}" value="${g.preco ? String(g.preco).replace(".", ",") : ""}"></label>
           ${g.preco ? `<span>Pagar por venda, no máximo: <b>${brl0(tetoCompra(g.preco))}</b></span>` : ""}<span>Ligados: <b>${ligados}</b></span>${analise ? `<span>Em análise: <b>${analise}</b></span>` : ""}${reprov ? `<span>Reprovados ou com problema: <b>${reprov}</b></span>` : ""}</div>
