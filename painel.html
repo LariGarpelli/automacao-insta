@@ -200,7 +200,8 @@
   .cr-met { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px 16px; margin: 0; padding: 8px 0 4px; }
   .cr-met div { font-size: 12px; color: var(--suave); } .cr-met dt { margin: 0; } .cr-met dd { margin: 0; font-size: 15px; font-weight: 600; color: var(--tinta); font-variant-numeric: tabular-nums; }
   .cr-met .bom dd { color: #1f6b46; } .cr-met .olho dd { color: #765300; } .cr-met .ruim dd { color: #a8281c; }
-  .cr-tot { display: flex; flex-wrap: wrap; gap: 6px 22px; font-size: 13px; color: var(--suave); margin: 0 0 14px; } .cr-tot b { color: var(--tinta); font-size: 15px; }
+  .cr-nums b.bom, .cr-tot b.bom { color: #1f6b46; } .cr-nums b.olho, .cr-tot b.olho { color: #765300; } .cr-nums b.ruim, .cr-tot b.ruim { color: #a8281c; }
+  .cr-tot { display: flex; flex-wrap: wrap; gap: 6px 22px; font-size: 13px; color: var(--suave); margin: 0 0 14px; } .cr-tot b { font-size: 15px; } .cr-tot b:not([class]), .cr-tot b[class=""] { color: var(--tinta); }
   .cr-funil { font-size: 14px; margin: 12px 0 0; line-height: 1.5; }
   @media (max-width: 720px) { .cr { grid-template-columns: 1fr; } .cr-selo { justify-self: start; } .cr-nums { text-align: left; gap: 10px; } .cr details { grid-column: 1; } }
   /* semana */
@@ -834,7 +835,7 @@ function avaliarCriativo(a, preco) {
   const cpa = a.compras ? a.gasto / a.compras : null, ctr = a.impressoes ? (a.cliques / a.impressoes) * 100 : 0;
   const idade = a.criado ? (Date.now() - new Date(a.criado.replace(/([+-]\d\d)(\d\d)$/, "$1:$2"))) / 864e5 : 99;
   const vendeu = `${a.compras} venda${a.compras === 1 ? "" : "s"} a ${brl(cpa)}${a.compras === 1 ? "" : " cada"}`;
-  const r = (tipo, selo, porque, ordem) => ({ ...a, cpa, ctr, tipo, selo, porque, ordem });
+  const r = (tipo, selo, porque, ordem) => ({ ...a, cpa, ctr, teto, tipo, selo, porque, ordem });
   if (a.status === "DISAPPROVED") return r("ruim", "Reprovado", "A Meta não aprovou. Veja o motivo no Gerenciador e ajuste.", 0);
   if (a.status === "WITH_ISSUES") return r("ruim", "Com problema", "A Meta avisou um problema neste anúncio. Veja no Gerenciador.", 0);
   if (["PENDING_REVIEW", "IN_PROCESS", "PREAPPROVED"].includes(a.status)) return r("neutro", "Em análise", "Esperando a Meta aprovar.", 5);
@@ -861,13 +862,18 @@ function vendasKiwifyDo(a) {
 }
 const num1 = (v, c = 1) => v.toLocaleString("pt-BR", { minimumFractionDigits: c, maximumFractionDigits: c });
 const roasTxt = (a) => a.gasto && a.compras ? num1(a.valor / a.gasto, 2) : "—";
+const corDe = (v, bom, ruim) => { const maior = bom > ruim; return (maior ? v >= bom : v <= bom) ? "bom" : (maior ? v < ruim : v >= ruim) ? "ruim" : "olho"; };
+const corRoas = (a) => (a.compras && a.gasto ? corDe(a.valor / a.gasto, 3, 1.5) : "");
+const corCpa = (a, teto) => (a.compras && teto ? (a.gasto / a.compras <= teto ? "bom" : a.gasto / a.compras > teto * 1.5 ? "ruim" : "olho") : "");
 // cada métrica com a referência que a Duda passou; com pouca gente (menos de 500 impressões) não pinta de cor nenhuma
 function metricasCriativo(a) {
-  const cor = (v, bom, ruim) => { if (a.impressoes < 500) return ""; const maior = bom > ruim; return (maior ? v >= bom : v <= bom) ? "bom" : (maior ? v < ruim : v >= ruim) ? "ruim" : "olho"; };
   const div = (x, y) => (y ? x / y : null), l = [];
-  const m = (nome, v, fmt, ref = "", bom, ruim) => l.push(`<div class="${v !== null && bom !== undefined ? cor(v, bom, ruim) : ""}"><dt>${nome}</dt><dd>${v === null ? "—" : fmt(v)}</dd>${ref}</div>`);
+  const m = (nome, v, fmt, ref = "", bom, ruim, temBase = a.impressoes >= 500) => l.push(`<div class="${typeof bom === "string" ? bom : v !== null && bom !== undefined && temBase ? corDe(v, bom, ruim) : ""}"><dt>${nome}</dt><dd>${v === null ? "—" : fmt(v)}</dd>${ref}</div>`);
   const pc = (v) => num1(v * 100) + "%";
-  m("ROAS", a.compras ? div(a.valor, a.gasto) : null, (v) => num1(v, 2), "bom: acima de 3", 3, 1);
+  m("ROAS", a.compras ? div(a.valor, a.gasto) : null, (v) => num1(v, 2), "bom: acima de 3", corRoas(a));
+  m("Custo por compra", a.cpa, brl, a.teto ? `bom: até ${brl0(a.teto)}` : "", corCpa(a, a.teto));
+  m("Página → checkout", div(a.checkout, a.pagina), pc, "bom: acima de 10%", .1, .07, a.pagina >= 50);
+  m("Checkout → compra", div(a.compras, a.checkout), pc, "bom: acima de 30%", .3, .15, a.checkout >= 10);
   m("Valor em compras", a.valor, brl);
   m("Sobrou", a.valor - a.gasto, brl, "compras − gasto");
   m("Ticket médio", div(a.valor, a.compras), brl);
@@ -876,14 +882,15 @@ function metricasCriativo(a) {
   m("CPM", div(a.gasto * 1000, a.impressoes), brl, "caro: a partir de R$ 50", 20, 50);
   m("Frequência", a.frequencia || div(a.impressoes, a.alcance), (v) => num1(v, 2), "bom: até 3", 3, 6);
   m("Connect rate", div(a.pagina, a.cliques), pc, "bom: acima de 75%", .75, .6);
-  m("Conversão da página", div(a.compras, a.pagina), pc, "bom: acima de 1,5%");
+  m("Conversão da página", div(a.compras, a.pagina), pc, "bom: acima de 1,5%", .015, .01, a.pagina >= 100);
   m("Alcance", a.alcance || 0, nInt); m("Impressões", a.impressoes, nInt); m("Cliques no link", a.cliques, nInt);
   m("Visitas na página", a.pagina, nInt); m("Checkouts", a.checkout, nInt);
   return l.join("");
 }
-function totalCampanha(l) {
-  const s = (k) => l.reduce((t, a) => t + (a[k] || 0), 0), g = s("gasto"), v = s("valor"), c = s("compras");
-  return `<div class="cr-tot"><span>ROAS <b>${roasTxt({ gasto: g, valor: v, compras: c })}</b></span><span>Gasto <b>${brl(g)}</b></span><span>Compras <b>${nInt(c)}</b></span><span>Valor em compras <b>${brl(v)}</b></span><span>Custo por compra <b>${c ? brl(g / c) : "—"}</b></span></div>`;
+function totalCampanha(l, teto) {
+  const s = (k) => l.reduce((t, a) => t + (a[k] || 0), 0), g = s("gasto"), v = s("valor"), c = s("compras"), pg = s("pagina"), ck = s("checkout"), t = { gasto: g, valor: v, compras: c };
+  const taxa = (x, y, min, bom, ruim) => `<b class="${y >= min ? corDe(x / y, bom, ruim) : ""}">${y ? num1((x / y) * 100) + "%" : "—"}</b>`;
+  return `<div class="cr-tot"><span>ROAS <b class="${corRoas(t)}">${roasTxt(t)}</b></span><span>Gasto <b>${brl(g)}</b></span><span>Compras <b>${nInt(c)}</b></span><span>Valor em compras <b>${brl(v)}</b></span><span>Custo por compra <b class="${corCpa(t, teto)}">${c ? brl(g / c) : "—"}</b></span><span>Página → checkout ${taxa(ck, pg, 50, .1, .07)}</span><span>Checkout → compra ${taxa(c, ck, 10, .3, .15)}</span></div>`;
 }
 const crAbertos = new Set(); // anúncios com as métricas abertas, para não fechar quando a tela atualiza
 function fraseFunil(l) {
@@ -940,10 +947,10 @@ function desenharCriativos(forcar) {
       return `<div class="cr-camp"><h2>${esc(g.nome)}</h2>
         <div class="cr-regra"><label>Preço cobrado R$ <input inputmode="decimal" data-preco="${esc(g.nome)}" value="${g.preco ? String(g.preco).replace(".", ",") : ""}"></label>
           ${g.preco ? `<span>Pagar por venda, no máximo: <b>${brl0(tetoCompra(g.preco))}</b></span>` : ""}<span>Ligados: <b>${ligados}</b></span></div>
-        ${totalCampanha(g.l)}<div class="cartao"><div>${g.l.map((a) => { const k = vendasKiwifyDo(a); return `<div class="cr">
+        ${totalCampanha(g.l, tetoCompra(g.preco))}<div class="cartao"><div>${g.l.map((a) => { const k = vendasKiwifyDo(a); return `<div class="cr">
           <span class="cr-selo ${a.tipo}">${a.selo}</span>
           <div><div class="cr-nome">${esc(a.nome)}</div><div class="cr-porque">${a.porque}${k ? ` Na Kiwify: ${k} confirmada${k === 1 ? "" : "s"}.` : ""}</div></div>
-          <div class="cr-nums"><div><b>${nInt(a.compras)}</b>compras</div><div><b>${roasTxt(a)}</b>ROAS</div><div><b>${a.cpa === null ? "—" : brl(a.cpa)}</b>por compra</div><div><b>${brl(a.gasto)}</b>gasto</div></div>
+          <div class="cr-nums"><div><b>${nInt(a.compras)}</b>compras</div><div><b class="${corRoas(a)}">${roasTxt(a)}</b>ROAS</div><div><b class="${corCpa(a, a.teto)}">${a.cpa === null ? "—" : brl(a.cpa)}</b>por compra</div><div><b>${brl(a.gasto)}</b>gasto</div></div>
           ${a.impressoes ? `<details data-cr="${esc(a.id)}" ${crAbertos.has(a.id) ? "open" : ""}><summary>Ver todas as métricas <span class="seta">›</span></summary><dl class="cr-met">${metricasCriativo(a)}</dl></details>` : ""}
         </div>`; }).join("")}</div></div>
         ${fraseFunil(g.l)}${qtd ? `<p class="cr-funil">${qtd}</p>` : ""}</div>`;
